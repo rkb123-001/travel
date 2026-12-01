@@ -84,14 +84,26 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
     return () => m.off('zoomend', f);
   }, []);
 
-  const doSearch = async (e) => {
-    e.preventDefault();
-    if (!q.trim()) return;
+  const seq = useRef(0);
+  const run = async (text) => {
+    const my = ++seq.current;
     setBusy(true); setMsg('');
-    try { const r = await searchPlaces(q.trim()); setResults(r); if (!r.length) setMsg('No matches. Try a fuller name or add the town.'); }
-    catch (x) { setMsg(x.message); }
-    setBusy(false);
+    try {
+      const c = map.current && map.current.getCenter();
+      const r = await searchPlaces(text, c ? { lat: c.lat, lng: c.lng } : null);
+      if (my !== seq.current) return;
+      setResults(r); if (!r.length) setMsg('No matches. Try a fuller name or add the town.');
+    } catch (x) { if (my === seq.current) setMsg(x.message); }
+    if (my === seq.current) setBusy(false);
   };
+  const doSearch = (e) => { e.preventDefault(); if (q.trim()) run(q.trim()); };
+  // search as you type (after a short pause)
+  useEffect(() => {
+    const text = q.trim();
+    if (text.length < 3) return undefined;
+    const t = setTimeout(() => run(text), 400);
+    return () => clearTimeout(t);
+  }, [q]); // eslint-disable-line
   const pick = (r) => {
     if (!can) { map.current.flyTo([r.lat, r.lng], 15); setResults(null); return; }
     const id = actions.addPlace({ name: r.name, addr: r.addr, lat: r.lat, lng: r.lng, cat: r.cat });
@@ -106,7 +118,7 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
       <div className="leaflet-host" ref={host} style={{ cursor: pinMode ? 'crosshair' : undefined }} />
       <div className="mapbar">
         <form className="search" onSubmit={doSearch}>
-          <input type="text" aria-label="Search for a place" placeholder={can ? 'Search to add a place…' : 'Search the map…'} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setResults(null); }} />
+          <input type="text" aria-label="Search for a place" placeholder={can ? 'Search to add a place…' : 'Search the map…'} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) { setResults(null); setMsg(''); } }} />
           <button className="btn pri" disabled={busy}>{busy ? '…' : 'Search'}</button>
         </form>
         {can && <button className="btn" onClick={() => setPinMode(pinMode === 'new' ? null : 'new')} title="Drop a pin on the map">+ Pin</button>}

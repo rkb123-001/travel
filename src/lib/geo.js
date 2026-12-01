@@ -13,7 +13,7 @@ export function parseLL(s) {
 
 export function guessCat(r) {
   const t = `${r.category || r.class || ''} ${r.type || ''}`.toLowerCase();
-  if (/restaurant|cafe|bar|pub|food|bakery|ice_cream|fast_food|biergarten/.test(t)) return 'food';
+  if (/restaurant|cafe|bar|pub|food|bakery|ice_cream|fast_food|biergarten|catering|commercial.*(food|restaurant)/.test(t)) return 'food';
   if (/beach|water|bay|coast|marina|swimming/.test(t)) return 'water';
   if (/museum|gallery|theatre|arts|monument|castle|attraction|historic|library|place_of_worship/.test(t)) return 'culture';
   if (/park|nature|forest|wood|peak|garden|reserve|trail|wetland|cliff/.test(t)) return 'nature';
@@ -24,16 +24,45 @@ export function guessCat(r) {
   return 'idea';
 }
 
-export async function searchPlaces(q) {
-  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=0&q=' + encodeURIComponent(q);
+// Place search. Uses Geoapify if VITE_GEOAPIFY_KEY is set (free key, better coverage),
+// otherwise Photon (free, no key, typo-tolerant, built for search-as-you-type). Both are OpenStreetMap based.
+const GEO_KEY = (import.meta.env && import.meta.env.VITE_GEOAPIFY_KEY) || '';
+
+const addrOf = (p) => [p.name, p.housenumber && p.street ? p.housenumber + ' ' + p.street : p.street, p.suburb || p.district, p.city || p.town || p.village, p.state, p.country]
+  .filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+
+export function parseResults(json, provider) {
+  return (json.features || []).map((f) => {
+    const p = f.properties || {};
+    const c = f.geometry && f.geometry.coordinates;
+    if (!c) return null;
+    const lat = provider === 'geoapify' ? p.lat : c[1];
+    const lng = provider === 'geoapify' ? p.lon : c[0];
+    if (lat == null || lng == null) return null;
+    const first = p.name || (p.formatted || '').split(',')[0] || p.street || 'Place';
+    return {
+      name: String(first).trim(),
+      addr: provider === 'geoapify' ? (p.formatted || addrOf(p)) : addrOf(p),
+      lat, lng,
+      cat: guessCat(provider === 'geoapify'
+        ? { category: (p.category || '').split('.')[0], type: (p.category || '') }
+        : { category: p.osm_key, type: p.osm_value }),
+    };
+  }).filter(Boolean);
+}
+
+export async function searchPlaces(q, bias) {
+  let url, provider;
+  if (GEO_KEY) {
+    provider = 'geoapify';
+    url = 'https://api.geoapify.com/v1/geocode/autocomplete?limit=7&text=' + encodeURIComponent(q) + (bias ? `&bias=proximity:${bias.lng},${bias.lat}` : '') + '&apiKey=' + GEO_KEY;
+  } else {
+    provider = 'photon';
+    url = 'https://photon.komoot.io/api/?limit=7&q=' + encodeURIComponent(q) + (bias ? `&lat=${bias.lat}&lon=${bias.lng}` : '');
+  }
   const r = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!r.ok) throw new Error('Search failed (' + r.status + ')');
-  return (await r.json()).map((x) => ({
-    name: (x.name || x.display_name.split(',')[0]).trim(),
-    addr: x.display_name,
-    lat: parseFloat(x.lat), lng: parseFloat(x.lon),
-    cat: guessCat(x),
-  }));
+  return parseResults(await r.json(), provider);
 }
 
 export const gmapsUrl = (p) => (p.lat != null
