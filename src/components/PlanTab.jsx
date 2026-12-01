@@ -1,0 +1,179 @@
+import React, { useState } from 'react';
+import { CATS, SOC, BANNER_COLOURS } from '../lib/constants.js';
+import { dayCount, dayDate, fmtDay, startOffset } from '../lib/dates.js';
+import { stopName } from '../lib/geo.js';
+import { useDrag } from '../lib/useDrag.js';
+
+const sorted = (stops, i) => stops.filter((s) => s.day_idx === i).sort((a, b) => (a.time && b.time ? a.time.localeCompare(b.time) : 0) || a.sort - b.sort);
+
+export default function PlanTab({ data, actions, can, setSel, onPrint }) {
+  const { trip, days, stops, places } = data;
+  const n = dayCount(trip);
+  const [selDay, setSelDay] = useState(0);
+  const [mode, setMode] = useState('cal');
+  const [bn, setBn] = useState('');
+  const [bc, setBc] = useState(BANNER_COLOURS[0]);
+  const defs = trip.banner_defs || [];
+  const def = (id) => defs.find((b) => b.id === id);
+  const day = Math.min(selDay, n - 1);
+
+  useDrag((drag, drop) => {
+    if (!can) return;
+    const [dk, a, b] = drag.split(':');
+    const [tk, t] = drop.split(':');
+    if (dk === 'stop' && tk === 'day') actions.moveStop(a, +t);
+    else if (dk === 'place' && tk === 'day') actions.addStop(+t, { place_id: a });
+    else if (dk === 'banner' && tk === 'day') actions.moveBanner(a, b === 'tray' ? null : +b, +t);
+    else if (dk === 'banner' && tk === 'tray' && b !== 'tray') actions.moveBanner(a, +b, null);
+    else if (dk === 'soc' && tk === 'day') actions.addSocToDay(+t, a);
+    else if (dk === 'soc' && tk === 'stop') actions.addSocToStop(t, a);
+  });
+
+  const scheduled = new Set(stops.map((s) => s.place_id));
+  const unscheduled = places.filter((p) => !scheduled.has(p.id));
+  const cells = [];
+  for (let i = 0; i < startOffset(trip); i++) cells.push(<div key={'b' + i} className="cell blank" />);
+  for (let i = 0; i < n; i++) {
+    const dd = days[i] || {};
+    const st = sorted(stops, i);
+    cells.push(
+      <button key={i} className={'cell' + (i === day ? ' sel' : '')} data-drop={'day:' + i} onClick={() => { setSelDay(i); setMode('cal'); }} aria-label={'Day ' + (i + 1) + ' ' + fmtDay(trip, i)}>
+        {(dd.banners || []).length > 0 && (
+          <div className="bnbar">{dd.banners.map((id) => { const b = def(id); return b ? <span key={id} data-drag={'banner:' + id + ':' + i} style={{ background: b.c }}>{b.n}</span> : null; })}</div>
+        )}
+        <div className="cn">{dayDate(trip, i).getUTCDate()}{(i === 0 || dayDate(trip, i).getUTCDate() === 1) && <span className="muted" style={{ fontWeight: 400, fontSize: 9 }}> {fmtDay(trip, i, { weekday: undefined, day: undefined })}</span>}</div>
+        {dd.title && <span className="ctag">{dd.title}</span>}
+        <div>
+          {st.slice(0, 4).map((s) => {
+            const p = places.find((x) => x.id === s.place_id);
+            const cat = CATS[p ? p.cat : 'event'] || CATS.event;
+            return <span key={s.id} className="chip" data-drag={'stop:' + s.id} style={{ background: cat.c }} title={stopName(s, places)}>{cat.e}<span className="ct">{stopName(s, places)}</span></span>;
+          })}
+          {st.length > 4 && <span className="chip more">+{st.length - 4}</span>}
+          {(dd.soc || []).map((k) => <span key={k} className="chip" style={{ background: SOC[k].c }}>{SOC[k].e}</span>)}
+        </div>
+      </button>,
+    );
+  }
+
+  return (
+    <div>
+      <div className="seg">
+        <button className={'btn' + (mode === 'cal' ? ' on' : '')} onClick={() => setMode('cal')}>Calendar</button>
+        <button className={'btn' + (mode === 'list' ? ' on' : '')} onClick={() => setMode('list')}>List</button>
+        <span className="sp" style={{ flex: 1 }} />
+        <button className="btn" onClick={onPrint}>Printable plan</button>
+      </div>
+
+      {mode === 'cal' && (
+        <>
+          <div className="cal">
+            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="dh">{d}</div>)}
+            {cells}
+          </div>
+          {can && <p className="small muted" style={{ margin: '0 0 8px' }}>Drag places, banners and Family/Friends onto a day. Drag a stop to another day to move it.</p>}
+        </>
+      )}
+
+      {can && (
+        <>
+          <div className="toks">
+            <span className="small muted">Drag onto a day:</span>
+            {Object.entries(SOC).map(([k, v]) => <span key={k} className="tok" data-drag={'soc:' + k} style={{ background: v.c }}>{v.e} {v.n}</span>)}
+          </div>
+          <div className="card" data-drop="tray">
+            <div className="small muted" style={{ marginBottom: 6 }}>Banners — drag onto a day (drop back here to remove)</div>
+            <div className="chips">
+              {defs.map((b) => (
+                <span key={b.id} className="tok" data-drag={'banner:' + b.id + ':tray'} style={{ background: b.c }}>{b.n}
+                  <button className="mini" style={{ padding: '0 5px', background: 'rgba(0,0,0,.3)', border: 0 }} aria-label={'Delete banner ' + b.n} onClick={(e) => { e.stopPropagation(); if (window.confirm('Delete the banner "' + b.n + '" from every day?')) actions.removeBannerDef(b.id); }}>✕</button>
+                </span>
+              ))}
+              {!defs.length && <span className="empty">No banners yet.</span>}
+            </div>
+            <form className="row" style={{ border: 0, paddingBottom: 0 }} onSubmit={(e) => { e.preventDefault(); if (bn.trim()) { actions.addBannerDef(bn.trim(), bc); setBn(''); } }}>
+              <input type="text" className="sp" placeholder="New banner name" aria-label="New banner name" value={bn} onChange={(e) => setBn(e.target.value)} />
+              <div className="swatches">{BANNER_COLOURS.map((c) => <button type="button" key={c} aria-label={'Colour ' + c} className={'swatch' + (bc === c ? ' on' : '')} style={{ background: c }} onClick={() => setBc(c)} />)}</div>
+              <button className="btn">Add banner</button>
+            </form>
+          </div>
+        </>
+      )}
+
+      <div className="tray" style={{ display: unscheduled.length ? 'block' : 'none' }}>
+        <div className="small muted">Not scheduled yet{can ? ' — drag onto a day' : ''}</div>
+        {unscheduled.map((p) => {
+          const cat = CATS[p.cat] || CATS.idea;
+          return <span key={p.id} className="chip" data-drag={can ? 'place:' + p.id : undefined} style={{ background: cat.c }} onClick={() => setSel(p.id)}>{cat.e}<span className="ct">{p.name}</span></span>;
+        })}
+      </div>
+
+      {mode === 'cal'
+        ? <DayCard i={day} {...{ data, actions, can, setSel, def }} />
+        : Array.from({ length: n }, (_, i) => <DayCard key={i} i={i} {...{ data, actions, can, setSel, def }} />)}
+    </div>
+  );
+}
+
+function DayCard({ i, data, actions, can, setSel, def }) {
+  const { trip, days, stops, places } = data;
+  const dd = days[i] || { title: '', note: '', banners: [], soc: [] };
+  const st = sorted(stops, i);
+  const [ev, setEv] = useState('');
+  const here = new Set(st.map((s) => s.place_id));
+  const n = dayCount(trip);
+  return (
+    <div className="card day" data-drop={'day:' + i}>
+      {(dd.banners || []).length > 0 && (
+        <div className="bnbar lg">{dd.banners.map((id) => { const b = def(id); return b ? <span key={id} data-drag={can ? 'banner:' + id + ':' + i : undefined} style={{ background: b.c }}>{b.n}</span> : null; })}</div>
+      )}
+      <h3>
+        <span>Day {i + 1} · {fmtDay(trip, i)}</span>
+        <input type="text" className="dtitle" key={'t' + i + dd.title} disabled={!can} defaultValue={dd.title} placeholder={can ? 'Add a title (e.g. Rottnest Island)' : ''} aria-label="Day title" onBlur={(e) => e.target.value !== dd.title && actions.setDay(i, { title: e.target.value })} />
+      </h3>
+      <div className="chips">
+        {(dd.soc || []).map((k) => (
+          <span key={k} className="tag soc" style={{ background: SOC[k].c }} title={can ? 'Click to remove' : ''} onClick={() => can && actions.setDay(i, { soc: dd.soc.filter((x) => x !== k) })}>{SOC[k].e} {SOC[k].n}</span>
+        ))}
+      </div>
+      <textarea disabled={!can} key={'n' + i + dd.note} defaultValue={dd.note} placeholder={can ? 'Notes for the day…' : ''} aria-label="Day notes" onBlur={(e) => e.target.value !== dd.note && actions.setDay(i, { note: e.target.value })} style={{ minHeight: 44 }} />
+      {st.length === 0 && <div className="empty">Nothing planned yet.</div>}
+      {st.map((s, k) => {
+        const p = places.find((x) => x.id === s.place_id);
+        const cat = CATS[p ? p.cat : 'event'] || CATS.event;
+        return (
+          <div key={s.id} className={'row' + (s.done ? ' done' : '')} data-drop={'stop:' + s.id}>
+            <input type="time" className="tm" disabled={!can} value={s.time || ''} aria-label="Time" onChange={(e) => actions.setStop(s.id, { time: e.target.value })} />
+            <span className="dot" style={{ background: cat.c }} />
+            <button className="lnk sp nm" disabled={!p} onClick={() => p && setSel(p.id)}>{stopName(s, places)}</button>
+            {(s.soc || []).map((x) => <span key={x} className="tag soc" style={{ background: SOC[x].c }} onClick={() => can && actions.setStop(s.id, { soc: s.soc.filter((y) => y !== x) })}>{SOC[x].e}</span>)}
+            {can && (
+              <>
+                <button className="mini" aria-label="Move up" disabled={k === 0} onClick={() => actions.shiftStop(s.id, -1)}>↑</button>
+                <button className="mini" aria-label="Move down" disabled={k === st.length - 1} onClick={() => actions.shiftStop(s.id, 1)}>↓</button>
+                <select aria-label="Move to day" value="" style={{ width: 62, padding: '3px 4px' }} onChange={(e) => e.target.value !== '' && actions.moveStop(s.id, +e.target.value)}>
+                  <option value="">Move</option>
+                  {Array.from({ length: n }, (_, d) => d !== i && <option key={d} value={d}>Day {d + 1}</option>)}
+                </select>
+                <button className="mini" aria-label="Mark done" onClick={() => actions.setStop(s.id, { done: !s.done })}>{s.done ? '↺' : '✓'}</button>
+                <button className="mini" aria-label="Remove from day" onClick={() => actions.removeStop(s.id)}>✕</button>
+              </>
+            )}
+          </div>
+        );
+      })}
+      {can && (
+        <div className="row" style={{ marginTop: 4 }}>
+          <select aria-label="Add a place to this day" value="" onChange={(e) => e.target.value && actions.addStop(i, { place_id: e.target.value })}>
+            <option value="">+ Add a place…</option>
+            {places.filter((p) => !here.has(p.id)).map((p) => <option key={p.id} value={p.id}>{(CATS[p.cat] || CATS.idea).e} {p.name}</option>)}
+          </select>
+          <form className="sp" style={{ display: 'flex', gap: 6, minWidth: 160 }} onSubmit={(e) => { e.preventDefault(); if (ev.trim()) { actions.addStop(i, { title: ev.trim() }); setEv(''); } }}>
+            <input type="text" placeholder="+ Custom event" aria-label="Custom event" value={ev} onChange={(e) => setEv(e.target.value)} />
+            <button className="btn">Add</button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

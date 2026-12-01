@@ -1,0 +1,49 @@
+import React, { useEffect, useState } from 'react';
+import { api, demoMode } from './lib/api.js';
+import Auth from './components/Auth.jsx';
+import TripList from './components/TripList.jsx';
+import TripView from './components/TripView.jsx';
+
+function usePath() {
+  const [p, setP] = useState(window.location.pathname);
+  useEffect(() => {
+    const f = () => setP(window.location.pathname);
+    window.addEventListener('popstate', f);
+    return () => window.removeEventListener('popstate', f);
+  }, []);
+  const go = (to) => { window.history.pushState({}, '', to); setP(to); window.scrollTo(0, 0); };
+  return [p, go];
+}
+
+export default function App() {
+  const [user, setUser] = useState(undefined); // undefined = still checking
+  const [path, go] = usePath();
+
+  useEffect(() => {
+    let live = true;
+    api.getUser().then((u) => live && setUser(u || null));
+    const off = api.onAuth((u) => live && setUser(u || null));
+    return () => { live = false; off(); };
+  }, []);
+
+  if (user === undefined) return <div className="page muted">Loading…</div>;
+  if (!user) return <Auth />;
+
+  const m = path.match(/^\/trip\/([^/]+)/);
+  const signOut = async () => { await api.signOut(); setUser(null); go('/'); };
+  return (
+    <>
+      <div className="topbar noprint">
+        <button className="brand" onClick={() => go('/')}>Travel planner</button>
+        <span className="sp" />
+        {demoMode && <span className="badge">Demo mode</span>}
+        <span className="muted small">{user.email}</span>
+        {!demoMode && <button className="btn" onClick={signOut}>Sign out</button>}
+      </div>
+      {demoMode && <div className="notice noprint" style={{ margin: '10px 16px' }}>Demo mode: no database is connected, so trips are saved only in this browser and nothing can be shared. Add your Supabase keys to switch on sign-in and sharing.</div>}
+      <div className="wrap">
+        {m ? <TripView key={m[1]} id={m[1]} user={user} go={go} /> : <TripList user={user} go={go} />}
+      </div>
+    </>
+  );
+}
