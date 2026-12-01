@@ -27,7 +27,7 @@ export const localApi = {
     return load().trips.map((t) => ({ ...t, role: 'owner' })).sort((a, b) => b.start_date.localeCompare(a.start_date));
   },
   async createTrip(row) {
-    const t = { id: uid(), owner_id: USER.id, subtitle: '', map_center: null, info: [], banner_defs: [], created_at: new Date().toISOString(), ...row };
+    const t = { id: uid(), owner_id: USER.id, owner_email: USER.email, subtitle: '', map_center: null, info: [], banner_defs: [], created_at: new Date().toISOString(), ...row };
     load().trips.push(t); save();
     return t;
   },
@@ -80,5 +80,6 @@ export const localApi = {
     return created;
   },
 
+  presence(tripId, user, cb) { cb([String(user.email).toLowerCase()]); return () => {}; },
   subscribe() { return () => {}; },
 };

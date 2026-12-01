@@ -8,6 +8,7 @@
 create table if not exists public.trips (
   id          uuid primary key default gen_random_uuid(),
   owner_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  owner_email text not null default lower(coalesce(auth.jwt() ->> 'email', '')),  -- shown to collaborators
   title       text not null default 'New trip',
   subtitle    text not null default '',
   start_date  date not null,

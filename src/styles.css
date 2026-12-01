@@ -154,3 +154,11 @@ label.f{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px;font-we
 
 /* dark map from standard OSM tiles */
 .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
+
+.people{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:0;cursor:pointer;color:inherit}
+.av{position:relative;width:26px;height:26px;border-radius:50%;background:#2a2a2a;color:#ddd;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-right:-2px;box-shadow:0 0 0 2px #000}
+.av.on{background:#fff;color:#000}
+.av.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#2ecc71;box-shadow:0 0 0 2px #000}
+.people .small{margin-left:8px}
+.odot{width:9px;height:9px;border-radius:50%;background:#444;display:inline-block;margin-right:6px}
+.odot.on{background:#2ecc71}

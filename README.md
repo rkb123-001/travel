@@ -49,6 +49,21 @@ Vercel shows the exact value it wants; use that if it differs. HTTPS is automati
 
 Sign in on the live site → **Import trip file** → choose `perth-trip.private.json`. It contains booking details, so keep it out of the repo (`*.private.json` is git-ignored).
 
+## Optional: use Google Maps and Google place search
+
+Without a key the app uses OpenStreetMap. To switch to Google Maps (dark map, Google pins and Google's place search):
+
+1. Go to https://console.cloud.google.com, create a project, and attach a billing account (Google gives a free monthly allowance; personal use stays well inside it).
+2. APIs & Services → Library: enable **Maps JavaScript API** and **Places API (New)**.
+3. APIs & Services → Credentials → Create credentials → API key.
+4. Edit the key and restrict it:
+   - Application restrictions → Websites: `http://localhost:5173/*`, `https://travel.rebekahkosonenbide.com/*`, and your `https://*.vercel.app/*` address.
+   - API restrictions: only the two APIs above.
+5. Billing → Budgets & alerts: set a small budget alert (e.g. £5) as a safety net.
+6. Add `VITE_GOOGLE_MAPS_KEY=your_key` to `.env.local` and to the Vercel environment variables, then redeploy.
+
+Google's terms limit long-term storage of its place data, so the app stores only the name, address and pin of places you add.
+
 ## How sharing works
 
 - A trip belongs to whoever created it and is visible only to them until they invite someone.

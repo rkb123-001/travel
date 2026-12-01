@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { demoMode } from '../lib/api.js';
 
-export default function ShareDialog({ data, actions, user, go, onClose }) {
+export default function ShareDialog({ data, actions, user, go, online, onClose }) {
   const { trip, members, role } = data;
   const isOwner = role === 'owner';
   const [email, setEmail] = useState('');
@@ -27,10 +27,11 @@ export default function ShareDialog({ data, actions, user, go, onClose }) {
         <h2>Share “{trip.title}”</h2>
         {demoMode && <div className="notice">Sharing needs the database. In demo mode trips only live in this browser.</div>}
         <p className="small muted">This trip is private. Only the people below can open it, and they need to sign in with the email you invite. Editors can change the plan; viewers can only look.</p>
-        <div className="row"><span className="sp"><b>{trip.owner_id === user.id ? 'You' : 'Owner'}</b></span><span className="badge owner">owner</span></div>
+        <div className="row"><span className={'odot' + (online && online.has(trip.owner_email) ? ' on' : '')} title={online && online.has(trip.owner_email) ? 'Online now' : 'Offline'} /><span className="sp"><b>{trip.owner_email || 'Owner'}</b>{trip.owner_id === user.id ? ' (you)' : ''}</span><span className="badge owner">owner</span></div>
         {members.map((m) => (
           <div key={m.email} className="row">
-            <span className="sp">{m.email}</span>
+            <span className={'odot' + (online && online.has(m.email) ? ' on' : '')} title={online && online.has(m.email) ? 'Online now' : 'Offline'} />
+            <span className="sp">{m.email}{m.email === String(user.email).toLowerCase() ? ' (you)' : ''}</span>
             {isOwner ? (
               <>
                 <select aria-label={'Role for ' + m.email} value={m.role} onChange={(e) => actions.setMemberRole(m.email, e.target.value)}>

@@ -15,8 +15,8 @@ export function guessCat(r) {
   const t = `${r.category || r.class || ''} ${r.type || ''}`.toLowerCase();
   if (/restaurant|cafe|bar|pub|food|bakery|ice_cream|fast_food|biergarten|catering|commercial.*(food|restaurant)/.test(t)) return 'food';
   if (/beach|water|bay|coast|marina|swimming/.test(t)) return 'water';
-  if (/museum|gallery|theatre|arts|monument|castle|attraction|historic|library|place_of_worship/.test(t)) return 'culture';
-  if (/park|nature|forest|wood|peak|garden|reserve|trail|wetland|cliff/.test(t)) return 'nature';
+  if (/museum|gallery|theatre|art_gallery|tourist_attraction|arts|monument|castle|attraction|historic|library|place_of_worship/.test(t)) return 'culture';
+  if (/park|national_park|nature|forest|wood|peak|garden|reserve|trail|wetland|cliff/.test(t)) return 'nature';
   if (/hotel|hostel|guest|apartment|camp|motel|lodging|tourism.*(hotel|hostel)/.test(t)) return 'stay';
   if (/shop|mall|market|boutique|supermarket|store/.test(t)) return 'shop';
   if (/station|airport|aerodrome|ferry|bus|terminal|railway|aeroway/.test(t)) return 'trip';

@@ -123,6 +123,14 @@ export const supabaseApi = {
   },
 
   // Live updates from collaborators. Calls cb() whenever anything in the trip changes.
+  // Who has this trip open right now. cb receives an array of lower-case emails.
+  presence(tripId, user, cb) {
+    const me = String(user.email || '').toLowerCase();
+    const ch = sb.channel('presence-' + tripId, { config: { presence: { key: me } } });
+    ch.on('presence', { event: 'sync' }, () => cb(Object.keys(ch.presenceState())));
+    ch.subscribe((status) => { if (status === 'SUBSCRIBED') ch.track({ email: me, at: Date.now() }); });
+    return () => { sb.removeChannel(ch); };
+  },
   subscribe(tripId, cb) {
     const ch = sb.channel('trip-' + tripId);
     ['days', 'places', 'stops', 'todos', 'trip_members'].forEach((table) => {
