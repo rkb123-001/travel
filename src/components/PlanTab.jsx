@@ -41,7 +41,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         {(dd.banners || []).length > 0 && (
           <div className="bnbar">{dd.banners.map((id) => { const b = def(id); return b ? <span key={id} data-drag={'banner:' + id + ':' + i} style={{ background: b.c }}>{b.n}</span> : null; })}</div>
         )}
-        <div className="cn">{dayDate(trip, i).getUTCDate()}{(i === 0 || dayDate(trip, i).getUTCDate() === 1) && <span className="muted" style={{ fontWeight: 400, fontSize: 9 }}> {fmtDay(trip, i, { weekday: undefined, day: undefined })}</span>}</div>
+        <div className="cn">{dayDate(trip, i).getUTCDate()}{(i === 0 || dayDate(trip, i).getUTCDate() === 1) && <span className="muted" style={{ fontWeight: 500, fontSize: 11 }}> {fmtDay(trip, i, { weekday: undefined, day: undefined })}</span>}</div>
         {dd.title && <span className="ctag">{dd.title}</span>}
         <div>
           {st.slice(0, 4).map((s) => {
