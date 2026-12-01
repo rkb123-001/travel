@@ -14,6 +14,7 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [added, setAdded] = useState(null);
 
   const { places, stops, trip } = data;
   stateRef.current = { pinMode, sel, actions, can };
@@ -32,7 +33,7 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
       if (!pm || !ok) return;
       const ll = { lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6) };
       if (pm === 'move' && s) a.setPlace(s, ll);
-      else if (pm === 'new') { const id = a.addPlace({ name: 'New place', ...ll }); setSel(id); }
+      else if (pm === 'new') { const id = a.addPlace({ name: 'New place', ...ll }); setAdded(id); setSel(id); }
       setPinMode(null);
     });
     map.current = m;
@@ -108,7 +109,7 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
     if (!can) { map.current.flyTo([r.lat, r.lng], 15); setResults(null); return; }
     const id = actions.addPlace({ name: r.name, addr: r.addr, lat: r.lat, lng: r.lng, cat: r.cat });
     if (!data.trip.map_center && !places.some((p) => p.lat != null)) actions.setTrip({ map_center: { lat: r.lat, lng: r.lng, zoom: 12 } });
-    setResults(null); setQ(''); setSel(id);
+    setResults(null); setQ(''); setAdded(id); setSel(id);
   };
   const sheetPlace = places.find((p) => p.id === sel);
 
@@ -140,7 +141,7 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
           <button className="mini" onClick={() => setPinMode(null)}>Cancel</button></div>
       )}
       {sheetPlace && !pinMode && (
-        <PlaceSheet key={sheetPlace.id} place={sheetPlace} data={data} actions={actions} can={can} onClose={() => setSel(null)} setPinMode={setPinMode} />
+        <PlaceSheet key={sheetPlace.id} place={sheetPlace} data={data} actions={actions} can={can} onClose={() => { setSel(null); setAdded(null); }} isNew={sheetPlace.id === added} setPinMode={setPinMode} />
       )}
     </div>
   );

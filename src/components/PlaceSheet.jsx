@@ -3,7 +3,7 @@ import { CATS } from '../lib/constants.js';
 import { fmtDay } from '../lib/dates.js';
 import { gmapsUrl, parseLL } from '../lib/geo.js';
 
-export default function PlaceSheet({ place: p, data, actions, can, onClose, setPinMode }) {
+export default function PlaceSheet({ place: p, data, actions, can, onClose, setPinMode, isNew }) {
   const { trip, stops } = data;
   const [ll, setLl] = useState('');
   const [llErr, setLlErr] = useState('');
@@ -34,6 +34,18 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
           onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && actions.setPlace(p.id, { name: e.target.value.trim() })} />
         <button className="btn" onClick={onClose} aria-label="Close">✕</button>
       </div>
+      {isNew && can && (
+        <div className="saved" role="status">
+          <b>✓ Saved to this trip.</b> It's now in your Places list. Pick a day to put it in your plan, or tap Done.
+          <div className="row" style={{ border: 0, padding: '8px 0 0' }}>
+            <select aria-label="Add to day now" value="" onChange={(e) => { if (e.target.value !== '') { actions.addStop(+e.target.value, { place_id: p.id }); } }}>
+              <option value="">Add to a day…</option>
+              {Array.from({ length: n }, (_, i) => <option key={i} value={i}>Day {i + 1} · {fmtDay(trip, i)}</option>)}
+            </select>
+            <button className="btn pri" onClick={onClose}>Done</button>
+          </div>
+        </div>
+      )}
       <div className="grid2" style={{ marginTop: 8 }}>
         <div>
           <label className="f" htmlFor="pc">Category</label>
@@ -41,13 +53,13 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
             {Object.entries(CATS).map(([k, v]) => <option key={k} value={k}>{v.e} {v.n}</option>)}
           </select>
         </div>
-        <div>
+        {!isNew && (        <div>
           <label className="f" htmlFor="pa">Add to day</label>
           <select id="pa" disabled={dis} value="" onChange={(e) => { if (e.target.value !== '') actions.addStop(+e.target.value, { place_id: p.id }); }}>
             <option value="">Choose a day…</option>
             {Array.from({ length: n }, (_, i) => <option key={i} value={i}>Day {i + 1} · {fmtDay(trip, i)}</option>)}
           </select>
-        </div>
+        </div>)}
       </div>
       {mine.length > 0 && (
         <div className="chips">
@@ -57,6 +69,7 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
           ))}
         </div>
       )}
+      {can && !isNew && <p className="autosave">Changes save automatically.</p>}
       <label className="f" htmlFor="pn">Notes</label>
       <textarea id="pn" disabled={dis} defaultValue={p.note} onBlur={(e) => e.target.value !== p.note && actions.setPlace(p.id, { note: e.target.value })} />
       <label className="f" htmlFor="pad">Address</label>

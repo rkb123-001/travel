@@ -20,6 +20,7 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [added, setAdded] = useState(null);
 
   const { places, stops, trip } = data;
   stateRef.current = { pinMode, sel, actions, can };
@@ -45,7 +46,7 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
           if (!pm || !ok) return;
           const ll = { lat: +e.latLng.lat().toFixed(6), lng: +e.latLng.lng().toFixed(6) };
           if (pm === 'move' && s) a.setPlace(s, ll);
-          else if (pm === 'new') { const id = a.addPlace({ name: 'New place', ...ll }); setSel(id); }
+          else if (pm === 'new') { const id = a.addPlace({ name: 'New place', ...ll }); setAdded(id); setSel(id); }
           setPinMode(null);
         });
         const scale = () => { const z = m.getZoom(); host.current && host.current.style.setProperty('--ps', String(z >= 13 ? 1 : z >= 10 ? 0.8 : 0.6)); };
@@ -132,7 +133,7 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
       if (!can) { map.current.panTo({ lat, lng }); map.current.setZoom(15); setResults(null); return; }
       const id = actions.addPlace({ name: place.displayName || r.name, addr: place.formattedAddress || '', lat, lng, cat: guessCat({ type: (place.types || []).join(' ') }) });
       if (!trip.map_center && !places.some((p) => p.lat != null)) actions.setTrip({ map_center: { lat, lng, zoom: 12 } });
-      setResults(null); setQ(''); setSel(id);
+      setResults(null); setQ(''); setAdded(id); setSel(id);
     } catch (x) { setMsg(x.message || 'Could not load that place'); }
   };
   const sheetPlace = places.find((p) => p.id === sel);
@@ -159,7 +160,7 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
         </div>
       )}
       {pinMode && <div className="hint">{pinMode === 'move' ? 'Tap the map to move the pin' : 'Tap the map to drop a pin'}<button className="mini" onClick={() => setPinMode(null)}>Cancel</button></div>}
-      {sheetPlace && !pinMode && <PlaceSheet key={sheetPlace.id} place={sheetPlace} data={data} actions={actions} can={can} onClose={() => setSel(null)} setPinMode={setPinMode} />}
+      {sheetPlace && !pinMode && <PlaceSheet key={sheetPlace.id} place={sheetPlace} data={data} actions={actions} can={can} onClose={() => { setSel(null); setAdded(null); }} isNew={sheetPlace.id === added} setPinMode={setPinMode} />}
     </div>
   );
 }
