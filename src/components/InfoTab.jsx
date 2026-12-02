@@ -25,7 +25,7 @@ export default function InfoTab({ data, actions, can }) {
         {todos.map((x) => (
           <div key={x.id} className={'todo' + (x.done ? ' done' : '')}>
             <input type="checkbox" disabled={!can} checked={x.done} aria-label={x.text} onChange={(e) => actions.setTodo(x.id, { done: e.target.checked })} />
-            <span style={{ flex: 1 }}>{x.text}</span>
+            <input type="text" className="sp tdin" disabled={!can} key={x.id + x.text} defaultValue={x.text} aria-label="To-do text" onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== x.text) actions.setTodo(x.id, { text: v }); else e.target.value = x.text; }} />
             {can && <button className="mini" aria-label="Delete" onClick={() => actions.removeTodo(x.id)}>✕</button>}
           </div>
         ))}

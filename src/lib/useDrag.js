@@ -50,7 +50,7 @@ export function useDrag(onDrop) {
       const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
       window.addEventListener('click', stop, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', stop, true), 50);
-      if (t) cb.current(s.el.getAttribute('data-drag'), t.getAttribute('data-drop'));
+      cb.current(s.el.getAttribute('data-drag'), t ? t.getAttribute('data-drop') : '');
     };
     const cancel = () => {
       if (st && st.ghost) st.ghost.remove();

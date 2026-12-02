@@ -20,7 +20,14 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   useDrag((drag, drop) => {
     if (!can) return;
     const [dk, a, b] = drag.split(':');
-    const [tk, t] = drop.split(':');
+    const [tk, t] = (drop || '').split(':');
+    if (dk === 'stop' && (tk === '' || tk === 'tray')) {
+      const s = stops.find((x) => x.id === a);
+      if (!s) return;
+      if (!s.place_id && !window.confirm('Remove the custom event "' + (s.title || '') + '"? It has no saved place, so it will be deleted.')) return;
+      actions.removeStop(a); return;
+    }
+    if (!tk) return;
     if (dk === 'stop' && tk === 'day') actions.moveStop(a, +t);
     else if (dk === 'place' && tk === 'day') actions.addStop(+t, { place_id: a });
     else if (dk === 'banner' && tk === 'day') actions.moveBanner(a, b === 'tray' ? null : +b, +t);
@@ -145,7 +152,10 @@ function DayCard({ i, data, actions, can, setSel, def }) {
           <div key={s.id} className={'row' + (s.done ? ' done' : '')} data-drop={'stop:' + s.id}>
             <input type="time" className="tm" disabled={!can} value={s.time || ''} aria-label="Time" onChange={(e) => actions.setStop(s.id, { time: e.target.value })} />
             <span className="dot" style={{ background: cat.c }} />
-            <button className="lnk sp nm" disabled={!p} onClick={() => p && setSel(p.id)}>{stopName(s, places)}</button>
+            <input type="text" className="sp nm nmin" disabled={!can} key={s.id + stopName(s, places)} defaultValue={stopName(s, places)} aria-label="Name"
+              onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+              onBlur={(e) => { const v = e.target.value.trim(); if (!v || v === stopName(s, places)) { e.target.value = stopName(s, places); return; } if (s.title || !p) actions.setStop(s.id, { title: v }); else actions.setPlace(p.id, { name: v }); }} />
+            {p && <button className="mini" aria-label="Open place" title="Open place details" onClick={() => setSel(p.id)}>↗</button>}
             {(s.soc || []).map((x) => <span key={x} className="tag soc" style={{ background: SOC[x].c }} onClick={() => can && actions.setStop(s.id, { soc: s.soc.filter((y) => y !== x) })}>{SOC[x].e}</span>)}
             {can && (
               <>
