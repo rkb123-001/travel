@@ -137,6 +137,16 @@ export function useTrip(id, user) {
       mut((d) => { row = { id: uid(), trip_id: id, text, done: false, sort: d.todos.reduce((m, t) => Math.max(m, t.sort), -1) + 1 }; return { ...d, todos: [...d.todos, row] }; });
       return run(() => api.addTodo(row));
     },
+    reorderTodo(tid, targetId) {
+      const cur = dataRef.current; if (!cur || tid === targetId) return;
+      const list = [...cur.todos].sort((a, b) => (a.sort - b.sort) || String(a.id).localeCompare(String(b.id)));
+      const from = list.findIndex((t) => t.id === tid), to = list.findIndex((t) => t.id === targetId);
+      if (from < 0 || to < 0) return;
+      const [it] = list.splice(from, 1); list.splice(to, 0, it);
+      const changed = list.map((t, i) => ({ id: t.id, sort: i })).filter((x) => cur.todos.find((t) => t.id === x.id).sort !== x.sort);
+      mut((d) => ({ ...d, todos: d.todos.map((t) => { const c = changed.find((x) => x.id === t.id); return c ? { ...t, sort: c.sort } : t; }) }));
+      return run(async () => { for (const c of changed) await api.updateTodo(c.id, { sort: c.sort }); });
+    },
     setTodo(tid, patch) {
       mut((d) => ({ ...d, todos: d.todos.map((t) => (t.id === tid ? { ...t, ...patch } : t)) }));
       return run(() => api.updateTodo(tid, patch));

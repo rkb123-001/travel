@@ -45,6 +45,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
     if (i === 0) actions.setDates(toISO(new Date(parseDate(trip.start_date).getTime() + 864e5)), trip.end_date, true);
     else actions.setDates(trip.start_date, toISO(new Date(parseDate(trip.end_date).getTime() - 864e5)), true);
   };
+  const focusPlace = (id) => { setSel(null); setTimeout(() => setSel(id), 0); };
   const cells = [];
   const addDay = (iso, before) => {
     if (!can) return;
@@ -71,7 +72,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
           {st.slice(0, 4).map((s) => {
             const p = places.find((x) => x.id === s.place_id);
             const cat = CATS[p ? p.cat : 'event'] || CATS.event;
-            return <span key={s.id} className="chip" data-drag={'stop:' + s.id} style={{ background: cat.c }} data-tip={stopName(s, places)}>{cat.e}<span className="ct">{stopName(s, places)}</span></span>;
+            return <span key={s.id} className="chip" data-drag={'stop:' + s.id} style={{ background: cat.c }} onDoubleClick={p && p.lat != null ? (e) => { e.stopPropagation(); focusPlace(p.id); } : undefined} data-tip={stopName(s, places)}>{cat.e}<span className="ct">{stopName(s, places)}</span></span>;
           })}
           {st.length > 4 && <span className="chip more">+{st.length - 4}</span>}
           {(dd.soc || []).map((k) => <span key={k} className="chip" data-tip={SOC[k].n} style={{ background: SOC[k].c }}>{SOC[k].e}</span>)}
@@ -176,7 +177,7 @@ function DayCard({ i, data, actions, can, setSel, def }) {
         return (
           <div key={s.id} className={'row' + (s.done ? ' done' : '')} data-drop={'stop:' + s.id}>
             <input type="time" className="tm" disabled={!can} value={s.time || ''} aria-label="Time" onChange={(e) => actions.setStop(s.id, { time: e.target.value })} />
-            <span className="dot" style={{ background: cat.c }} />
+            <span className="sym" aria-hidden="true">{cat.e}</span>
             <input type="text" className="sp nm nmin" disabled={!can} key={s.id + stopName(s, places)} defaultValue={stopName(s, places)} aria-label="Name"
               onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
               onBlur={(e) => { const v = e.target.value.trim(); if (!v || v === stopName(s, places)) { e.target.value = stopName(s, places); return; } if (s.title || !p) actions.setStop(s.id, { title: v }); else actions.setPlace(p.id, { name: v }); }} />

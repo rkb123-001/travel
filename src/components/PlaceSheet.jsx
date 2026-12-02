@@ -29,7 +29,7 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
   return (
     <div className="sheet" role="dialog" aria-label={p.name}>
       <div className="row" style={{ border: 0, padding: 0 }}>
-        <span className="dot" style={{ background: (CATS[p.cat] || CATS.idea).c }} />
+        <span className="sym" aria-hidden="true">{(CATS[p.cat] || CATS.idea).e}</span>
         <input type="text" className="sp" style={{ fontWeight: 700, fontSize: 16 }} aria-label="Place name" disabled={dis} defaultValue={p.name}
           onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && actions.setPlace(p.id, { name: e.target.value.trim() })} />
         <button className="btn" onClick={onClose} aria-label="Close">✕</button>

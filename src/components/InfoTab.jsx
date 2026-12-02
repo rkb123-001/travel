@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { useDrag } from '../lib/useDrag.js';
 
 export default function InfoTab({ data, actions, can }) {
-  const { trip, todos } = data;
+  const { trip } = data;
+  const todos = [...data.todos].sort((a, b) => (a.sort - b.sort) || String(a.id).localeCompare(String(b.id)));
+  useDrag((drag, drop) => { const [dk, a] = (drag || '').split(':'); const [tk, t] = (drop || '').split(':'); if (can && dk === 'todo' && tk === 'todo') actions.reorderTodo(a, t); });
   const info = trip.info || [];
   const [t, setT] = useState('');
   const setInfo = (next) => actions.setTrip({ info: next });
@@ -23,7 +26,8 @@ export default function InfoTab({ data, actions, can }) {
         <h2 style={{ fontSize: 16, marginBottom: 6 }}>To do</h2>
         {!todos.length && <div className="empty">Nothing on the list.</div>}
         {todos.map((x) => (
-          <div key={x.id} className={'todo' + (x.done ? ' done' : '')}>
+          <div key={x.id} className={'todo' + (x.done ? ' done' : '')} data-drop={'todo:' + x.id}>
+            {can && todos.length > 1 && <span className="grip" data-drag={'todo:' + x.id} data-tip="Drag to reorder" aria-label="Drag to reorder">⋮⋮</span>}
             <input type="checkbox" disabled={!can} checked={x.done} aria-label={x.text} onChange={(e) => actions.setTodo(x.id, { done: e.target.checked })} />
             <input type="text" className="sp tdin" disabled={!can} key={x.id + x.text} defaultValue={x.text} aria-label="To-do text" onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== x.text) actions.setTodo(x.id, { text: v }); else e.target.value = x.text; }} />
             {can && <button className="mini" aria-label="Delete" onClick={() => actions.removeTodo(x.id)}>✕</button>}
