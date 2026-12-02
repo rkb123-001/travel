@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { dayCount, uid } from './dates.js';
+import { dayCount, parseDate, uid } from './dates.js';
 
 // Loads one trip and exposes optimistic actions. Every change updates the screen immediately,
 // is saved in the background, and the trip is reloaded if a save fails or a collaborator changes something.
@@ -48,14 +48,28 @@ export function useTrip(id, user) {
       mut((d) => ({ ...d, trip: { ...d.trip, ...patch } }));
       return run(() => api.updateTrip(id, patch));
     },
-    setDates(start_date, end_date) {
+    // keepDates (default): plans stay on their calendar dates when the start moves; false: plans keep their day numbers.
+    setDates(start_date, end_date, keepDates = true) {
+      const cur = dataRef.current;
       const n = dayCount({ start_date, end_date });
       const last = Math.max(0, n - 1);
-      const over = (dataRef.current ? dataRef.current.stops : []).filter((s) => s.day_idx > last);
-      mut((d) => ({ ...d, trip: { ...d.trip, start_date, end_date }, stops: d.stops.map((s) => (s.day_idx > last ? { ...s, day_idx: last } : s)) }));
+      const shift = keepDates && cur ? Math.round((parseDate(cur.trip.start_date) - parseDate(start_date)) / 864e5) : 0;
+      const clamp = (i) => Math.min(last, Math.max(0, i + shift));
+      const stopPatches = (cur ? cur.stops : []).map((s) => ({ s, to: clamp(s.day_idx) })).filter((x) => x.to !== x.s.day_idx);
+      const oldDays = cur ? cur.days : {};
+      const newDays = {};
+      Object.values(oldDays).forEach((d) => { const ni = d.idx + shift; if (ni >= 0 && ni <= last) newDays[ni] = { ...d, idx: ni }; });
+      const touched = new Set([...Object.keys(oldDays).map(Number), ...Object.keys(newDays).map(Number)]);
+      const blank = (idx) => ({ trip_id: id, idx, title: '', note: '', banners: [], soc: [] });
+      const finalDays = {};
+      touched.forEach((i) => { if (i <= last || newDays[i]) finalDays[i] = newDays[i] || blank(i); });
+      const prune = (m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => +k <= last && (v.title || v.note || (v.banners || []).length || (v.soc || []).length)));
+      mut((d) => ({ ...d, trip: { ...d.trip, start_date, end_date }, days: prune(finalDays), stops: d.stops.map((st) => { const q = stopPatches.find((x) => x.s.id === st.id); return q ? { ...st, day_idx: q.to } : st; }) }));
       return run(async () => {
         await api.updateTrip(id, { start_date, end_date });
-        for (const s of over) await api.updateStop(s.id, { day_idx: last });
+        for (const { s, to } of stopPatches) await api.updateStop(s.id, { day_idx: to });
+        for (const i of Object.keys(oldDays).map(Number).filter((k) => k > last && !finalDays[k])) await api.upsertDay(blank(i));
+        if (shift !== 0) for (const i of Object.keys(finalDays)) { const r = finalDays[i]; await api.upsertDay({ trip_id: id, idx: +i, title: r.title, note: r.note, banners: r.banners, soc: r.soc }); }
       });
     },
 

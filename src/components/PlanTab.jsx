@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CATS, SOC, BANNER_COLOURS } from '../lib/constants.js';
-import { dayCount, dayDate, fmtDay, startOffset } from '../lib/dates.js';
+import { dayCount, dayDate, fmtDay, startOffset, parseDate, toISO } from '../lib/dates.js';
 import { stopName } from '../lib/geo.js';
 import { useDrag } from '../lib/useDrag.js';
 
@@ -13,6 +13,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   const [mode, setMode] = useState('cal');
   const [bn, setBn] = useState('');
   const [bc, setBc] = useState(BANNER_COLOURS[0]);
+  const [dlg, setDlg] = useState(false);
   const defs = trip.banner_defs || [];
   const def = (id) => defs.find((b) => b.id === id);
   const day = Math.min(selDay, n - 1);
@@ -69,9 +70,11 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         <button className={'btn' + (mode === 'cal' ? ' on' : '')} onClick={() => setMode('cal')}>Calendar</button>
         <button className={'btn' + (mode === 'list' ? ' on' : '')} onClick={() => setMode('list')}>List</button>
         <span className="sp" style={{ flex: 1 }} />
+        {can && <button className="btn" onClick={() => setDlg(true)}>Change dates</button>}
         <button className="btn" onClick={onPrint}>Printable plan</button>
       </div>
 
+      {dlg && <DatesDialog trip={trip} stops={stops} actions={actions} onClose={() => setDlg(false)} />}
       {mode === 'cal' && (
         <>
           <div className="cal">
@@ -184,6 +187,51 @@ function DayCard({ i, data, actions, can, setSel, def }) {
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+function DatesDialog({ trip, stops, actions, onClose }) {
+  const [s, setS] = useState(trip.start_date);
+  const [e, setE] = useState(trip.end_date);
+  const [keep, setKeep] = useState('dates');
+  const [err, setErr] = useState('');
+  const shiftISO = (iso, d) => toISO(new Date(parseDate(iso).getTime() + d * 864e5));
+  const nDays = e >= s ? dayCount({ start_date: s, end_date: e }) : 0;
+  const save = (ev) => {
+    ev.preventDefault();
+    if (!s || !e || e < s) { setErr('The end date must be on or after the start date.'); return; }
+    if (nDays > 120) { setErr('Trips can be at most 120 days.'); return; }
+    const kd = keep === 'dates';
+    const shift = kd ? Math.round((parseDate(trip.start_date) - parseDate(s)) / 864e5) : 0;
+    const out = stops.filter((x) => x.day_idx + shift < 0 || x.day_idx + shift > nDays - 1).length;
+    if (out && !window.confirm(out + ' item(s) fall outside the new dates and will be moved to the nearest day in the range. Continue?')) return;
+    actions.setDates(s, e, kd); onClose();
+  };
+  return (
+    <div className="modal" onClick={onClose}>
+      <div onClick={(ev) => ev.stopPropagation()} role="dialog" aria-label="Change dates">
+        <h2>Change dates</h2>
+        <p className="small muted">Quick changes</p>
+        <div className="seg">
+          <button type="button" className="btn" onClick={() => setS(shiftISO(s, -1))}>+ 1 day before</button>
+          <button type="button" className="btn" onClick={() => setE(shiftISO(e, 1))}>+ 1 day after</button>
+          <button type="button" className="btn" disabled={nDays < 2} onClick={() => setS(shiftISO(s, 1))}>− first day</button>
+          <button type="button" className="btn" disabled={nDays < 2} onClick={() => setE(shiftISO(e, -1))}>− last day</button>
+        </div>
+        <form onSubmit={save}>
+          <div className="grid2">
+            <div><label className="f" htmlFor="d1">Start</label><input id="d1" type="date" value={s} onChange={(x) => setS(x.target.value)} /></div>
+            <div><label className="f" htmlFor="d2">End</label><input id="d2" type="date" value={e} onChange={(x) => setE(x.target.value)} /></div>
+          </div>
+          <p className="small muted">{nDays ? nDays + ' days' : ''}</p>
+          <label className="f">What happens to your plans if the start date moves?</label>
+          <label className="row" style={{ border: 0 }}><input type="radio" name="keep" checked={keep === 'dates'} onChange={() => setKeep('dates')} /><span className="sp">Keep them on the same dates (best for extending either side)</span></label>
+          <label className="row" style={{ border: 0 }}><input type="radio" name="keep" checked={keep === 'days'} onChange={() => setKeep('days')} /><span className="sp">Move them with the trip (same day numbers, new dates — best if the whole trip is rescheduled)</span></label>
+          {err && <p className="err small">{err}</p>}
+          <div className="row" style={{ border: 0 }}><button className="btn pri">Save dates</button><span className="sp" /><button type="button" className="btn" onClick={onClose}>Cancel</button></div>
+        </form>
+      </div>
     </div>
   );
 }
