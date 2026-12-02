@@ -39,8 +39,24 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
 
   const scheduled = new Set(stops.map((s) => s.place_id));
   const unscheduled = places.filter((p) => !scheduled.has(p.id));
+  const removeEnd = (i) => {
+    const busy = stops.filter((x) => x.day_idx === i).length;
+    if (busy && !window.confirm('Day ' + (i + 1) + ' has ' + busy + ' item(s). They will be moved to the neighbouring day. Remove it from the trip?')) return;
+    if (i === 0) actions.setDates(toISO(new Date(parseDate(trip.start_date).getTime() + 864e5)), trip.end_date, true);
+    else actions.setDates(trip.start_date, toISO(new Date(parseDate(trip.end_date).getTime() - 864e5)), true);
+  };
   const cells = [];
-  for (let i = 0; i < startOffset(trip); i++) cells.push(<div key={'b' + i} className="cell blank" />);
+  const addDay = (iso, before) => {
+    if (!can) return;
+    if (before) actions.setDates(iso, trip.end_date, true); else actions.setDates(trip.start_date, iso, true);
+  };
+  const dayIso = (k) => toISO(new Date(parseDate(trip.start_date).getTime() + k * 864e5));
+  const plus = (k, before) => can && (
+    <span className="cadd" role="button" tabIndex={0} aria-label={'Add ' + fmtDay(trip, k) + ' to the trip'} data-tip={'Add ' + fmtDay(trip, k)}
+      onClick={() => addDay(dayIso(k), before)} onKeyDown={(e) => e.key === 'Enter' && addDay(dayIso(k), before)}>+</span>
+  );
+  const off = startOffset(trip);
+  for (let i = 0; i < off; i++) { const k = i - off; cells.push(<div key={'b' + i} className="cell blank">{plus(k, true)}<span className="bdate">{dayDate(trip, k).getUTCDate()}</span></div>); }
   for (let i = 0; i < n; i++) {
     const dd = days[i] || {};
     const st = sorted(stops, i);
@@ -60,9 +76,15 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
           {st.length > 4 && <span className="chip more">+{st.length - 4}</span>}
           {(dd.soc || []).map((k) => <span key={k} className="chip" data-tip={SOC[k].n} style={{ background: SOC[k].c }}>{SOC[k].e}</span>)}
         </div>
+        {can && n > 1 && (i === 0 || i === n - 1) && (
+          <span className="cdel" role="button" tabIndex={0} aria-label={'Remove ' + fmtDay(trip, i) + ' from the trip'} data-tip={'Remove ' + fmtDay(trip, i)}
+            onClick={(e) => { e.stopPropagation(); removeEnd(i); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); removeEnd(i); } }}>−</span>
+        )}
       </button>,
     );
   }
+  const tail = (off + n) % 7 === 0 ? 7 : 7 - ((off + n) % 7);
+  for (let j = 0; j < tail; j++) { const k = n + j; cells.push(<div key={'t' + j} className="cell blank">{plus(k, false)}<span className="bdate">{dayDate(trip, k).getUTCDate()}</span></div>); }
 
   return (
     <div>
