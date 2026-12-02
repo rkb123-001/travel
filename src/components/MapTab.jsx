@@ -61,10 +61,10 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
       const badge = days.length ? `<span class="pd">${Math.min(...days)}</span>` : '';
       const icon = L.divIcon({
         className: '', iconSize: [26, 26], iconAnchor: [13, 13],
-        html: `<div class="pin${p.id === sel ? ' sel' : ''}${p.done ? ' done' : ''}" style="background:${cat.c}">${cat.e}${badge}</div>`,
+        html: `<div data-tip="${String(p.name).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}" class="pin${p.id === sel ? ' sel' : ''}${p.done ? ' done' : ''}" style="background:${cat.c}">${cat.e}${badge}</div>`,
       });
       const draggable = can && p.id === sel;
-      const mk = L.marker([p.lat, p.lng], { icon, draggable, keyboard: false, title: p.name, zIndexOffset: p.id === sel ? 1000 : 0 });
+      const mk = L.marker([p.lat, p.lng], { icon, draggable, keyboard: false, zIndexOffset: p.id === sel ? 1000 : 0 });
       mk.on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(p.id); });
       mk.on('dragend', () => { const ll = mk.getLatLng(); actions.setPlace(p.id, { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) }); });
       mk.addTo(g);

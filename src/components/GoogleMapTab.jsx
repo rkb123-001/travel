@@ -85,9 +85,10 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
       el.className = 'pin' + (p.id === sel ? ' sel' : '') + (p.done ? ' done' : '');
       el.style.background = cat.c;
       el.textContent = cat.e;
+      el.setAttribute('data-tip', p.name);
       if (days.length) { const b = document.createElement('span'); b.className = 'pd'; b.textContent = Math.min(...days); el.appendChild(b); }
       const mk = new gm.current.marker.AdvancedMarkerElement({
-        map: map.current, position: { lat: p.lat, lng: p.lng }, content: el, title: p.name,
+        map: map.current, position: { lat: p.lat, lng: p.lng }, content: el,
         gmpDraggable: can && p.id === sel, gmpClickable: true, zIndex: p.id === sel ? 1000 : 1,
       });
       mk.addListener('click', () => setSel(p.id));
