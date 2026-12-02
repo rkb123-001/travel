@@ -17,14 +17,32 @@ export const supabaseApi = {
     return u ? { id: u.id, email: (u.email || '').toLowerCase() } : null;
   },
   onAuth(cb) {
-    const { data } = sb.auth.onAuthStateChange((_e, session) => {
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
       const u = session && session.user;
-      cb(u ? { id: u.id, email: (u.email || '').toLowerCase() } : null);
+      cb(u ? { id: u.id, email: (u.email || '').toLowerCase() } : null, event);
     });
     return () => data.subscription.unsubscribe();
   },
   async signIn(email) {
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+    if (error) throw new Error(error.message);
+  },
+  // Email + password. Sign-up still sends one confirmation email (so nobody can claim someone else's address).
+  async signInPassword(email, password) {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw new Error(error.message);
+  },
+  async signUp(email, password) {
+    const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
+    if (error) throw new Error(error.message);
+    return { needsConfirm: !data.session };
+  },
+  async resetPassword(email) {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    if (error) throw new Error(error.message);
+  },
+  async updatePassword(password) {
+    const { error } = await sb.auth.updateUser({ password });
     if (error) throw new Error(error.message);
   },
   async signOut() {

@@ -21,6 +21,10 @@ export const localApi = {
   async getUser() { return USER; },
   onAuth() { return () => {}; },
   async signIn() {},
+  async signInPassword() {},
+  async signUp() { return { needsConfirm: false }; },
+  async resetPassword() {},
+  async updatePassword() {},
   async signOut() {},
 
   async listTrips() {

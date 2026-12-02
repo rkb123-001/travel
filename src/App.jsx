@@ -3,6 +3,7 @@ import { api, demoMode } from './lib/api.js';
 import Auth from './components/Auth.jsx';
 import TripList from './components/TripList.jsx';
 import TripView from './components/TripView.jsx';
+import AccountDialog from './components/AccountDialog.jsx';
 
 function usePath() {
   const [p, setP] = useState(window.location.pathname);
@@ -18,11 +19,13 @@ function usePath() {
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = still checking
   const [path, go] = usePath();
+  const [account, setAccount] = useState(false);
+  const [recovery, setRecovery] = useState(false);
 
   useEffect(() => {
     let live = true;
     api.getUser().then((u) => live && setUser(u || null));
-    const off = api.onAuth((u) => live && setUser(u || null));
+    const off = api.onAuth((u, ev) => { if (!live) return; setUser(u || null); if (ev === 'PASSWORD_RECOVERY') setRecovery(true); });
     return () => { live = false; off(); };
   }, []);
 
@@ -34,13 +37,15 @@ export default function App() {
   return (
     <>
       <div className="topbar noprint">
-        <button className="brand" onClick={() => go('/')}>Travel planner</button>
+        <button className="brand" onClick={() => go('/')}><img src="/plane.png" alt="" width="26" height="26" />Travel planner</button>
         <span className="sp" />
         {demoMode && <span className="badge">Demo mode</span>}
         <span className="muted small">{user.email}</span>
+        {!demoMode && <button className="btn" onClick={() => setAccount(true)}>Account</button>}
         {!demoMode && <button className="btn" onClick={signOut}>Sign out</button>}
       </div>
       {demoMode && <div className="notice noprint" style={{ margin: '10px 16px' }}>Demo mode: no database is connected, so trips are saved only in this browser and nothing can be shared. Add your Supabase keys to switch on sign-in and sharing.</div>}
+      {(account || recovery) && <AccountDialog user={user} recovery={recovery} onClose={() => { setAccount(false); setRecovery(false); }} />}
       <div className="wrap">
         {m ? <TripView key={m[1]} id={m[1]} user={user} go={go} /> : <TripList user={user} go={go} />}
       </div>
