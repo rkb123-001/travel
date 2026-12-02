@@ -47,10 +47,10 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
           {st.slice(0, 4).map((s) => {
             const p = places.find((x) => x.id === s.place_id);
             const cat = CATS[p ? p.cat : 'event'] || CATS.event;
-            return <span key={s.id} className="chip" data-drag={'stop:' + s.id} style={{ background: cat.c }} title={stopName(s, places)}>{cat.e}<span className="ct">{stopName(s, places)}</span></span>;
+            return <span key={s.id} className="chip" data-drag={'stop:' + s.id} style={{ background: cat.c }} data-tip={stopName(s, places)}>{cat.e}<span className="ct">{stopName(s, places)}</span></span>;
           })}
           {st.length > 4 && <span className="chip more">+{st.length - 4}</span>}
-          {(dd.soc || []).map((k) => <span key={k} className="chip" style={{ background: SOC[k].c }}>{SOC[k].e}</span>)}
+          {(dd.soc || []).map((k) => <span key={k} className="chip" data-tip={SOC[k].n} style={{ background: SOC[k].c }}>{SOC[k].e}</span>)}
         </div>
       </button>,
     );
@@ -104,7 +104,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         <div className="small muted">Not scheduled yet{can ? ' — drag onto a day' : ''}</div>
         {unscheduled.map((p) => {
           const cat = CATS[p.cat] || CATS.idea;
-          return <span key={p.id} className="chip" data-drag={can ? 'place:' + p.id : undefined} style={{ background: cat.c }} onClick={() => setSel(p.id)}>{cat.e}<span className="ct">{p.name}</span></span>;
+          return <span key={p.id} className="chip" data-tip={p.name} data-drag={can ? 'place:' + p.id : undefined} style={{ background: cat.c }} onClick={() => setSel(p.id)}>{cat.e}<span className="ct">{p.name}</span></span>;
         })}
       </div>
 
