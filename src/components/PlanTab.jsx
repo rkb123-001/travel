@@ -132,7 +132,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         </>
       )}
 
-      <div className="tray" style={{ display: unscheduled.length ? 'block' : 'none' }}>
+      <div className="tray" data-drop="tray" style={{ display: unscheduled.length ? 'block' : 'none' }}>
         <div className="small muted">Not scheduled yet{can ? ' — drag onto a day' : ''}</div>
         {unscheduled.map((p) => {
           const cat = CATS[p.cat] || CATS.idea;
