@@ -85,6 +85,8 @@ export const localApi = {
   async fileUrl(path) { if (!files[path]) throw new Error('In demo mode attached files are kept only until the page is reloaded.'); return files[path]; },
   async removeFiles(paths) { paths.forEach((p) => delete files[p]); },
   async token() { return ''; },
+  async setCalendarFeed() { throw new Error('The live calendar works on the live site, not in demo mode.'); },
+  async clearCalendarFeed() {},
 
   async addMember(trip_id, email, role) { load().members.push({ trip_id, email: email.trim().toLowerCase(), role }); save(); },
   async updateMember(trip_id, email, role) { patchRow(load().members, (m) => m.trip_id === trip_id && m.email === email, { role }); save(); },

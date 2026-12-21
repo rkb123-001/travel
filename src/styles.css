@@ -277,3 +277,8 @@ pre.doctext{white-space:pre-wrap;max-height:260px;overflow:auto;background:#0808
 .donebtn{display:block;margin:12px 0 4px}
 .tsec{margin-top:12px}
 .thead2{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#bdbdbd;padding:4px 0}
+.modal h3.sub{font-size:14px;margin:6px 0 2px}
+ul.steps{margin:6px 0 4px 18px;line-height:1.55}
+.rems{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+select.addrem{width:auto;padding:3px 8px;font-size:13px;border-radius:999px}
+.offline{background:#2a2410;color:#f3e3a6;border:1px solid #5a4a14;border-radius:12px;padding:9px 12px;font-size:13px;margin:8px 0}

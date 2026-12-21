@@ -28,3 +28,8 @@ createRoot(document.getElementById('root')).render(<App />);
   document.addEventListener('pointerdown', hide);
   document.addEventListener('scroll', hide, true);
 })();
+
+// offline support (only on the built site, not while developing)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}

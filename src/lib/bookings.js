@@ -104,3 +104,38 @@ export function groupHead(g) {
   const name = a.provider || String(a.title).replace(/:.*$/, '').replace(/\s*[A-Z]{3}\s*→.*$/, '') || btype(a.type).n;
   return { name, route, span, ref: a.reference || '' };
 }
+
+// ---------------------------------------------------------------- reminders
+// {at: 'start'|'end', min: minutes before}. Stays are all-day in calendars, so their reminders are fixed times instead:
+// 'start' = the evening before check-in (6 pm), 'end' = check-out morning (8 am).
+export const DEFAULT_REMINDERS = {
+  flight: [{ at: 'start', min: 1440 }, { at: 'start', min: 240 }],
+  transport: [{ at: 'start', min: 60 }],
+  car: [{ at: 'start', min: 60 }, { at: 'end', min: 120 }],
+  stay: [{ at: 'start', min: 360 }, { at: 'end', min: -480 }],
+  activity: [{ at: 'start', min: 60 }],
+  food: [{ at: 'start', min: 60 }],
+  other: [{ at: 'start', min: 60 }],
+};
+export const remindersOf = (b) => (Array.isArray(b.reminders) ? b.reminders : DEFAULT_REMINDERS[b.type] || DEFAULT_REMINDERS.other);
+export const REMINDER_CHOICES = [10, 30, 60, 120, 180, 240, 1440, 2880];
+const dur = (m) => (m % 1440 === 0 ? `${m / 1440} day${m === 1440 ? '' : 's'}` : m % 60 === 0 ? `${m / 60} h` : `${m} min`);
+export function reminderLabel(b, r) {
+  if (b.type === 'stay') return r.at === 'end' ? 'Check-out morning (8 am)' : 'Evening before check-in (6 pm)';
+  const what = r.at === 'end' ? btype(b.type).end.toLowerCase() : (b.type === 'flight' ? 'departure' : btype(b.type).start.toLowerCase());
+  const extra = b.type === 'flight' && r.min === 1440 ? ' (check in online)' : b.type === 'flight' && r.min >= 180 && r.min <= 300 ? ' (leave for the airport)' : '';
+  return `${dur(r.min)} before ${what}${extra}`;
+}
+// when a reminder goes off, as a local date+time string 'YYYY-MM-DDTHH:MM' (or null)
+export function reminderAt(b, r) {
+  if (b.type === 'stay') {
+    if (r.at === 'end') return b.end_date ? `${b.end_date}T08:00` : null;
+    if (!b.start_date) return null;
+    const d = new Date(Date.parse(b.start_date + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+    return `${d}T18:00`;
+  }
+  const date = r.at === 'end' ? b.end_date : b.start_date; const time = r.at === 'end' ? b.end_time : b.start_time;
+  if (!date) return null;
+  const base = Date.parse(`${date}T${time || '09:00'}:00Z`) - r.min * 60000;
+  return new Date(base).toISOString().slice(0, 16);
+}

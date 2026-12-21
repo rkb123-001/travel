@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BTYPES, btype, summary } from '../lib/bookings.js';
+import { BTYPES, btype, summary, remindersOf, reminderLabel, REMINDER_CHOICES, DEFAULT_REMINDERS } from '../lib/bookings.js';
 import { geocode } from '../lib/geo.js';
 import LazyInput from './LazyInput.jsx';
 import { bookingICS, openICS } from '../lib/ics.js';
@@ -89,6 +89,21 @@ export default function BookingCard({ b, data, actions, can, setSel, open: open0
           {can && <button className="mini" aria-label="Remove detail" onClick={() => set({ details: b.details.filter((_, j) => j !== i) })}>✕</button>}
         </div>
       ))}
+      <div className="rems">
+        <span className="small muted">🔔 Reminders</span>
+        {remindersOf(b).map((r, i) => (
+          <span key={i} className="file">{reminderLabel(b, r)}{can && <button className="mini" aria-label="Remove reminder" onClick={() => set({ reminders: remindersOf(b).filter((_, j) => j !== i) })}>✕</button>}</span>
+        ))}
+        {!remindersOf(b).length && <span className="small muted">none</span>}
+        {can && b.type !== 'stay' && (
+          <select className="addrem" value="" aria-label="Add a reminder" onChange={(e) => { if (!e.target.value) return; const [at, min] = e.target.value.split(':'); const r = { at, min: +min }; const cur = remindersOf(b); if (!cur.some((x) => x.at === r.at && x.min === r.min)) set({ reminders: [...cur, r].sort((x, y) => (x.at === y.at ? y.min - x.min : x.at === 'start' ? -1 : 1)) }); }}>
+            <option value="">+ Add</option>
+            {REMINDER_CHOICES.map((m) => <option key={'s' + m} value={'start:' + m}>{reminderLabel(b, { at: 'start', min: m })}</option>)}
+            {b.type === 'car' && REMINDER_CHOICES.map((m) => <option key={'e' + m} value={'end:' + m}>{reminderLabel(b, { at: 'end', min: m })}</option>)}
+          </select>
+        )}
+        {can && b.type === 'stay' && remindersOf(b).length < 2 && <button className="lnk small" onClick={() => set({ reminders: DEFAULT_REMINDERS.stay })}>Reset</button>}
+      </div>
       <div className="files">
         {(b.files || []).map((f) => (
           <span key={f.path} className="file">

@@ -111,7 +111,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
           <BookingCard b={data.bookings.find((x) => x.id === bk)} data={data} actions={actions} can={can} setSel={(id) => { setBk(null); setSel(id); }} open onClose={() => setBk(null)} />
         </div></div>
       )}
-      {cal && <CalDialog data={data} onClose={() => setCal(false)} />}
+      {cal && <CalDialog data={data} actions={actions} can={can} onClose={() => setCal(false)} />}
       {dlg && <DatesDialog trip={trip} stops={stops} actions={actions} onClose={() => setDlg(false)} />}
       {mode === 'cal' && (
         <>
@@ -275,25 +275,60 @@ function DatesDialog({ trip, stops, actions, onClose }) {
   );
 }
 
-function CalDialog({ data, onClose }) {
+function CalDialog({ data, actions, can, onClose }) {
   const [o, setO] = useState({ bookings: (data.bookings || []).length > 0, plans: true });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [file, setFile] = useState(false);
   const nb = (data.bookings || []).filter((b) => b.start_date).length;
   const np = data.stops.filter((s) => !s.booking_id).length;
+  const tok = data.trip.feed_token;
+  const https = tok ? `${window.location.origin}/api/calendar?t=${tok}` : '';
+  const webcal = https.replace(/^https?:/, 'webcal:');
+  const go = async (mode) => {
+    if (mode === 'reset' && !window.confirm('Make a new link? The old link stops working, so anyone subscribed (including you) needs to subscribe again.')) return;
+    if (mode === 'off' && !window.confirm('Turn the live calendar off? Subscribed calendars will stop updating.')) return;
+    setBusy(true); setErr('');
+    try { await actions.calendarFeed(mode); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
   return (
     <div className="modal" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Add to calendar">
         <h2>Add to Apple Calendar</h2>
-        <p className="note">Makes a calendar file of this trip. On iPhone or iPad, tap <b>Add All</b> when Calendar opens. On a Mac, open the downloaded file and pick which calendar it goes in. It also works with Google Calendar and Outlook (import the file).</p>
-        <div className="opts">
-          <label><input type="checkbox" checked={o.bookings} disabled={!nb} onChange={(e) => setO({ ...o, bookings: e.target.checked })} /> Bookings ({nb}): flights, ferries, stays, hires</label>
-          <label><input type="checkbox" checked={o.plans} disabled={!np} onChange={(e) => setO({ ...o, plans: e.target.checked })} /> Other plans on the calendar ({np}); ones without a time become all-day</label>
-        </div>
-        <p className="small muted">Times stay as written on your bookings (local time where each thing happens). It's a copy: if plans change here, add the file again. Calendar usually replaces the earlier copies rather than doubling them, so check for repeats.</p>
-        <div className="row" style={{ border: 0 }}>
-          <button className="btn pri" disabled={!o.bookings && !o.plans} onClick={() => { openICS(tripICS(data, o), data.trip.title); onClose(); }}>Add to calendar</button>
-          <span className="sp" />
-          <button className="btn" onClick={onClose}>Cancel</button>
-        </div>
+        <h3 className="sub">Live calendar (recommended)</h3>
+        <p className="note">Subscribe once and your calendar keeps itself up to date as the trip changes: bookings, plans and reminders. It works for anyone on the trip.</p>
+        {tok ? (
+          <>
+            <div className="row" style={{ border: 0 }}>
+              <a className="btn pri" href={webcal}>Subscribe in Apple Calendar</a>
+              <button className="btn" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(https); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? 'Copied ✓' : 'Copy link'}</button>
+            </div>
+            <ul className="small muted steps">
+              <li>When Calendar asks, set <b>Auto-refresh</b> to every hour and <b>untick “Remove alerts”</b> (on iPhone: turn off <b>Remove Alerts</b>) so the reminders go off.</li>
+              <li>Google Calendar: Other calendars → <b>+</b> → From URL, and paste the copied link.</li>
+              <li>Anyone with the link can see this trip's calendar, so share it only with people on the trip.</li>
+            </ul>
+            {can && <div className="row" style={{ border: 0 }}><button className="lnk small muted" disabled={busy} onClick={() => go('reset')}>Make a new link</button><span className="small muted">·</span><button className="lnk small muted" disabled={busy} onClick={() => go('off')}>Turn off</button></div>}
+          </>
+        ) : can ? (
+          <div className="row" style={{ border: 0 }}><button className="btn pri" disabled={busy} onClick={() => go('create')}>{busy ? 'Creating…' : 'Create live calendar link'}</button></div>
+        ) : <p className="small muted">Ask the trip's owner to create the live calendar link.</p>}
+        {err && <p className="err small">{err}</p>}
+
+        <button className="lnk small muted" style={{ marginTop: 14 }} onClick={() => setFile(!file)}>{file ? '▾' : '▸'} Or download a one-off copy</button>
+        {file && (
+          <>
+            <div className="opts">
+              <label><input type="checkbox" checked={o.bookings} disabled={!nb} onChange={(e) => setO({ ...o, bookings: e.target.checked })} /> Bookings ({nb})</label>
+              <label><input type="checkbox" checked={o.plans} disabled={!np} onChange={(e) => setO({ ...o, plans: e.target.checked })} /> Other plans ({np}); ones without a time become all-day</label>
+            </div>
+            <p className="small muted">A copy doesn't update when plans change.</p>
+            <div className="row" style={{ border: 0 }}><button className="btn" disabled={!o.bookings && !o.plans} onClick={() => { openICS(tripICS(data, o), data.trip.title); onClose(); }}>Download calendar file</button></div>
+          </>
+        )}
+        <div className="row" style={{ border: 0 }}><span className="sp" /><button className="btn" onClick={onClose}>Close</button></div>
       </div>
     </div>
   );

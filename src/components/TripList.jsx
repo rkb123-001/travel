@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
+import * as offline from '../lib/offline.js';
 import { fmtRange, toISO } from '../lib/dates.js';
 import { validateBundle } from '../lib/importer.js';
 
@@ -9,7 +10,11 @@ export default function TripList({ user, go }) {
   const [form, setForm] = useState(null);
   const file = useRef(null);
 
-  const load = () => api.listTrips(user).then(setTrips).catch((e) => setErr(e.message));
+  const [off, setOff] = useState(null);
+  const load = () => api.listTrips(user)
+    .then((t) => { setTrips(t); setOff(null); offline.save('trips-' + user.id, t); })
+    .catch((e) => { const s = offline.isNetErr(e) && offline.load('trips-' + user.id); if (s) { setTrips(s.data); setOff(s.at); } else setErr(e.message); });
+  useEffect(() => { const h = () => load(); window.addEventListener('online', h); return () => window.removeEventListener('online', h); }, []); // eslint-disable-line
   useEffect(() => { load(); }, []); // eslint-disable-line
 
   const newForm = () => {
@@ -50,6 +55,7 @@ export default function TripList({ user, go }) {
   return (
     <div className="page">
       <h1>Your trips</h1>
+      {off && <div className="offline">No signal: showing your trips as saved on this device at {new Date(off).toLocaleString('en-AU', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })}.</div>}
       <div className="seg" style={{ margin: '10px 0 4px' }}>
         <button className="btn pri" onClick={newForm}>+ New trip</button>
         <button className="btn" onClick={() => file.current.click()}>Import trip file</button>

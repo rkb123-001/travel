@@ -46,6 +46,7 @@ export default function TripView({ id, user, go }) {
           <button className="btn" onClick={() => setDlg('settings')}>Settings</button>
         </div>
       </div>
+      {data.offline && <div className="offline noprint">No signal: showing the copy saved on this device at {new Date(data.offline).toLocaleString('en-AU', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })}. Bookings and saved tickets still open; editing is paused until you're back online.</div>}
       <nav className="tabs noprint" aria-label="Sections">
         {TABS.map(([k, n]) => <button key={k} data-tab={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
       </nav>

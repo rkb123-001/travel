@@ -147,6 +147,15 @@ export const supabaseApi = {
   async removeFiles(paths) {
     if (paths.length) await sb.storage.from('trip-files').remove(paths);
   },
+  async setCalendarFeed(tripId, reset = false) {
+    const { data, error } = await sb.rpc('set_calendar_feed', { t: tripId, reset });
+    if (error) throw new Error(/function|schema cache/i.test(error.message) ? 'Run supabase/migration-calendar.sql in Supabase first.' : error.message);
+    return data;
+  },
+  async clearCalendarFeed(tripId) {
+    const { error } = await sb.rpc('clear_calendar_feed', { t: tripId });
+    if (error) throw new Error(error.message);
+  },
   async token() {
     const { data } = await sb.auth.getSession();
     return data.session ? data.session.access_token : '';

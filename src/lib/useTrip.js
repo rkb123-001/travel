@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { dayCount, parseDate, uid } from './dates.js';
 import { calendarItems, stopTitle } from './bookings.js';
+import * as offline from './offline.js';
 
 // Loads one trip and exposes optimistic actions. Every change updates the screen immediately,
 // is saved in the background, and the trip is reloaded if a save fails or a collaborator changes something.
@@ -20,7 +21,12 @@ export function useTrip(id, user) {
       if (!d) { setError('This trip was not found, or you do not have access to it.'); setData(null); return; }
       setError('');
       setData(d);
-    } catch (e) { setError(e.message); }
+      offline.save('trip-' + id, d);
+    } catch (e) {
+      // no signal: show the copy saved on this device (read-only)
+      const saved = offline.isNetErr(e) && offline.load('trip-' + id);
+      if (saved) { setError(''); setData({ ...saved.data, offline: saved.at }); } else setError(e.message);
+    }
   }, [id, user, setData]);
 
   useEffect(() => { setData(null); reload(); }, [reload, setData]);
@@ -41,7 +47,21 @@ export function useTrip(id, user) {
     return () => { off(); clearTimeout(timer.current); };
   }, [id, reload]);
 
-  const can = !!data && (data.role === 'owner' || data.role === 'editor');
+  const can = !!data && !data.offline && (data.role === 'owner' || data.role === 'editor');
+  // back online: refresh
+  useEffect(() => { const h = () => reload(); window.addEventListener('online', h); return () => window.removeEventListener('online', h); }, [reload]);
+  // keep attached tickets on this device so they open without signal (each file is fetched once)
+  useEffect(() => {
+    if (!data || data.offline || !('caches' in window)) return undefined;
+    let stop = false;
+    (async () => {
+      for (const b of data.bookings || []) for (const f of b.files || []) {
+        if (stop) return;
+        try { if (!(await offline.hasFile(f.path))) await offline.keepFile(f.path, await api.fileUrl(f.path)); } catch (e) { /* try again next time */ }
+      }
+    })();
+    return () => { stop = true; };
+  }, [data && (data.bookings || []).map((b) => (b.files || []).map((f) => f.path).join()).join()]); // eslint-disable-line
   const fail = useCallback((e) => { setToast('Could not save: ' + e.message); reload(); }, [reload]);
   const run = useCallback((fn) => {
     busy.current++; lastOwn.current = Date.now();
@@ -299,7 +319,14 @@ export function useTrip(id, user) {
       mut((d) => ({ ...d, bookings: d.bookings.map((x) => (x.id === bid ? { ...x, files: next } : x)) }));
       return run(async () => { await api.updateBooking(bid, { files: next }); await api.removeFiles([path]); });
     },
-    fileUrl: (path) => api.fileUrl(path),
+    fileUrl: async (path) => (await offline.cachedFile(path)) || api.fileUrl(path),
+    async calendarFeed(mode) { // 'create' | 'reset' | 'off'
+      if (mode === 'off') { await api.clearCalendarFeed(id); mut((d) => ({ ...d, trip: { ...d.trip, feed_token: null } })); return null; }
+      const tok = await api.setCalendarFeed(id, mode === 'reset');
+      mut((d) => ({ ...d, trip: { ...d.trip, feed_token: tok } }));
+      lastOwn.current = Date.now();
+      return tok;
+    },
 
     addTodo(text) {
       let row;
