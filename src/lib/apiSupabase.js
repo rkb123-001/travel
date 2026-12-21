@@ -156,6 +156,25 @@ export const supabaseApi = {
     const { error } = await sb.rpc('clear_calendar_feed', { t: tripId });
     if (error) throw new Error(error.message);
   },
+  // personal documents: private to the signed-in person (RLS + private storage folder)
+  async listDocs() {
+    const { data, error } = await sb.from('personal_docs').select('*').order('created_at');
+    if (error) throw new Error(/relation|does not exist|schema cache/i.test(error.message) ? 'NEEDS_MIGRATION' : error.message);
+    return data;
+  },
+  async addDoc(row) { ok(await sb.from('personal_docs').insert(row).select('id')); },
+  async updateDoc(id, patch) { ok(await sb.from('personal_docs').update(patch).eq('id', id).select('id')); },
+  async deleteDoc(id) { ok(await sb.from('personal_docs').delete().eq('id', id)); },
+  async uploadPersonal(path, file) {
+    const { error } = await sb.storage.from('personal-files').upload(path, file, { upsert: true, contentType: file.type || undefined });
+    if (error) throw new Error(error.message);
+  },
+  async personalUrl(path) {
+    const { data, error } = await sb.storage.from('personal-files').createSignedUrl(path, 300);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  },
+  async removePersonal(paths) { if (paths.length) await sb.storage.from('personal-files').remove(paths); },
   async token() {
     const { data } = await sb.auth.getSession();
     return data.session ? data.session.access_token : '';

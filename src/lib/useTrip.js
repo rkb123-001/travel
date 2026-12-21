@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { dayCount, parseDate, uid } from './dates.js';
+import { dayCount, dayRange, parseDate, uid } from './dates.js';
 import { calendarItems, stopTitle } from './bookings.js';
 import * as offline from './offline.js';
 
@@ -107,11 +107,11 @@ export function useTrip(id, user) {
 
   // calendar rows for a booking (only dates inside the trip)
   const bookingStops = (cur, b, items) => {
-    const n = dayCount(cur.trip);
+    const [lo, hi] = dayRange(cur.trip);
     const next = {};
     return items.map((w) => {
       const di = Math.round((parseDate(w.date) - parseDate(cur.trip.start_date)) / 864e5);
-      if (!(di >= 0 && di < n)) return null;
+      if (!(di >= lo && di <= hi)) return null;
       if (next[di] == null) next[di] = cur.stops.filter((s) => s.day_idx === di).reduce((m, s) => Math.max(m, s.sort), -1) + 1;
       return { id: uid(), trip_id: id, day_idx: di, place_id: b.place_id || null, title: stopTitle(b, w.role), time: w.time || '', sort: next[di]++, done: false, soc: [], note: '', booking_id: b.id, booking_role: w.role };
     }).filter(Boolean);
@@ -147,23 +147,23 @@ export function useTrip(id, user) {
     setDates(start_date, end_date, keepDates = true) {
       const cur = dataRef.current;
       const n = dayCount({ start_date, end_date });
-      const last = Math.max(0, n - 1);
+      const [first, last] = dayRange({ ...(cur ? cur.trip : {}), start_date, end_date }); // includes the before/after days
       const shift = keepDates && cur ? Math.round((parseDate(cur.trip.start_date) - parseDate(start_date)) / 864e5) : 0;
-      const clamp = (i) => Math.min(last, Math.max(0, i + shift));
+      const clamp = (i) => Math.min(last, Math.max(first, i + shift));
       const stopPatches = (cur ? cur.stops : []).map((s) => ({ s, to: clamp(s.day_idx) })).filter((x) => x.to !== x.s.day_idx);
       const oldDays = cur ? cur.days : {};
       const newDays = {};
-      Object.values(oldDays).forEach((d) => { const ni = d.idx + shift; if (ni >= 0 && ni <= last) newDays[ni] = { ...d, idx: ni }; });
+      Object.values(oldDays).forEach((d) => { const ni = d.idx + shift; if (ni >= first && ni <= last) newDays[ni] = { ...d, idx: ni }; });
       const touched = new Set([...Object.keys(oldDays).map(Number), ...Object.keys(newDays).map(Number)]);
       const blank = (idx) => ({ trip_id: id, idx, title: '', note: '', banners: [], soc: [] });
       const finalDays = {};
-      touched.forEach((i) => { if (i <= last || newDays[i]) finalDays[i] = newDays[i] || blank(i); });
-      const prune = (m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => +k <= last && (v.title || v.note || (v.banners || []).length || (v.soc || []).length)));
+      touched.forEach((i) => { if ((i >= first && i <= last) || newDays[i]) finalDays[i] = newDays[i] || blank(i); });
+      const prune = (m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => +k >= first && +k <= last && (v.title || v.note || (v.banners || []).length || (v.soc || []).length)));
       mut((d) => ({ ...d, trip: { ...d.trip, start_date, end_date }, days: prune(finalDays), stops: d.stops.map((st) => { const q = stopPatches.find((x) => x.s.id === st.id); return q ? { ...st, day_idx: q.to } : st; }) }));
       return run(async () => {
         await api.updateTrip(id, { start_date, end_date });
         await api.saveStops(stopPatches.map(({ s, to }) => fullStop({ ...s, day_idx: to })));
-        const dayRows = Object.keys(oldDays).map(Number).filter((k) => k > last && !finalDays[k]).map(blank);
+        const dayRows = Object.keys(oldDays).map(Number).filter((k) => (k > last || k < first) && !finalDays[k]).map(blank);
         if (shift !== 0) Object.keys(finalDays).forEach((i) => { const r = finalDays[i]; dayRows.push({ trip_id: id, idx: +i, title: r.title, note: r.note, banners: r.banners, soc: r.soc }); });
         await api.upsertDays(dayRows);
       });
@@ -270,7 +270,7 @@ export function useTrip(id, user) {
       // keep linked calendar items in step
       const linked = cur.stops.filter((s) => s.booking_id === bid);
       const want = linked.length ? calendarItems(nb) : [];
-      const n = dayCount(cur.trip);
+      const [lo, hi] = dayRange(cur.trip);
       const dayOfDate = (date) => Math.round((parseDate(date) - parseDate(cur.trip.start_date)) / 864e5);
       const ups = []; const adds = []; const dels = [];
       linked.forEach((s) => {
@@ -278,7 +278,7 @@ export function useTrip(id, user) {
         if (!w) { dels.push(s.id); return; }
         const p = {};
         const di = dayOfDate(w.date);
-        if (di >= 0 && di < n && di !== s.day_idx) p.day_idx = di;
+        if (di >= lo && di <= hi && di !== s.day_idx) p.day_idx = di;
         if ((w.time || '') !== (s.time || '')) p.time = w.time || '';
         if (s.title === stopTitle(old, s.booking_role) && stopTitle(nb, s.booking_role) !== s.title) p.title = stopTitle(nb, s.booking_role);
         if ('place_id' in patch && s.place_id !== nb.place_id) p.place_id = nb.place_id;

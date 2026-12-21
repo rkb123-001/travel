@@ -30,3 +30,15 @@ export function fmtTime(t) {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
+
+// Extra days shown around the trip (planning before, what comes straight after). Not trip days.
+export const preDays = (trip) => Math.max(0, Math.min(60, +trip.pre_days || 0));
+export const postDays = (trip) => Math.max(0, Math.min(60, +trip.post_days || 0));
+// first and last day number shown (negative = before the trip, >= dayCount = after)
+export const dayRange = (trip) => [-preDays(trip), dayCount(trip) - 1 + postDays(trip)];
+export const isTripDay = (trip, i) => i >= 0 && i < dayCount(trip);
+export function dayLabel(trip, i) {
+  if (i < 0) return 'Before trip';
+  if (i >= dayCount(trip)) return 'After trip';
+  return 'Day ' + (i + 1);
+}

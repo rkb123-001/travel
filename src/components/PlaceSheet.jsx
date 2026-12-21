@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CATS } from '../lib/constants.js';
-import { fmtDay } from '../lib/dates.js';
+import { fmtDay, dayRange, dayLabel, isTripDay } from '../lib/dates.js';
 import { gmapsUrl, parseLL } from '../lib/geo.js';
 
 export default function PlaceSheet({ place: p, data, actions, can, onClose, setPinMode, isNew }) {
@@ -10,7 +10,9 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
   const [lab, setLab] = useState('');
   const [url, setUrl] = useState('');
   const mine = stops.filter((s) => s.place_id === p.id);
-  const n = Math.round((new Date(trip.end_date) - new Date(trip.start_date)) / 86400000) + 1;
+  const [lo, hi] = dayRange(trip);
+  const range = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
+  const lbl = (i) => (isTripDay(trip, i) ? dayLabel(trip, i) + ' · ' : dayLabel(trip, i) + ' · ') + fmtDay(trip, i);
   const dis = !can;
 
   const applyLL = () => {
@@ -40,7 +42,7 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
           <div className="row" style={{ border: 0, padding: '8px 0 0' }}>
             <select aria-label="Add to day now" value="" onChange={(e) => { if (e.target.value !== '') { actions.addStop(+e.target.value, { place_id: p.id }); } }}>
               <option value="">Add to a day…</option>
-              {Array.from({ length: n }, (_, i) => <option key={i} value={i}>Day {i + 1} · {fmtDay(trip, i)}</option>)}
+              {range.map((i) => <option key={i} value={i}>{lbl(i)}</option>)}
             </select>
             <button className="btn pri" onClick={onClose}>Done</button>
           </div>
@@ -57,14 +59,14 @@ export default function PlaceSheet({ place: p, data, actions, can, onClose, setP
           <label className="f" htmlFor="pa">Add to day</label>
           <select id="pa" disabled={dis} value="" onChange={(e) => { if (e.target.value !== '') actions.addStop(+e.target.value, { place_id: p.id }); }}>
             <option value="">Choose a day…</option>
-            {Array.from({ length: n }, (_, i) => <option key={i} value={i}>Day {i + 1} · {fmtDay(trip, i)}</option>)}
+            {range.map((i) => <option key={i} value={i}>{lbl(i)}</option>)}
           </select>
         </div>)}
       </div>
       {mine.length > 0 && (
         <div className="chips">
           {mine.map((s) => (
-            <span key={s.id} className="tag">Day {s.day_idx + 1} · {fmtDay(trip, s.day_idx, { weekday: 'short' })}
+            <span key={s.id} className="tag">{dayLabel(trip, s.day_idx)} · {fmtDay(trip, s.day_idx, { weekday: 'short' })}
               {can && <button className="mini" style={{ marginLeft: 4, padding: '0 5px' }} aria-label="Remove from this day" onClick={() => actions.removeStop(s.id)}>✕</button>}</span>
           ))}
         </div>

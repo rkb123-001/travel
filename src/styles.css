@@ -283,3 +283,29 @@ ul.steps{margin:6px 0 4px 18px;line-height:1.55}
 select.addrem{width:auto;padding:3px 8px;font-size:13px;border-radius:999px}
 .offline{background:#2a2410;color:#f3e3a6;border:1px solid #5a4a14;border-radius:12px;padding:9px 12px;font-size:13px;margin:8px 0}
 .selbar{background:#151515;border-radius:12px;padding:10px;border:1px solid var(--line)}
+
+/* days shown before/after the trip */
+.cell.extra{background:transparent;border:1px dashed #2e2e2e}
+.cell.extra .cn{color:#8a8a8a}
+.cell.extra.sel{border:1px solid #777}
+.cell.extra .cadd.small{inset:auto;top:4px;right:4px;width:20px;height:20px;font-size:14px}
+.cell.extra:hover .cadd.small{display:flex}
+@media(hover:none){.cell.extra .cadd.small{display:none}}
+.card.day.extra{background:#0a0a0a;border:1px dashed #2a2a2a;box-shadow:none}
+h3.sechead{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#9a9a9a;margin:16px 0 6px}
+.cell.blank{background:transparent;border:1px solid transparent}
+.cell.blank .bdate{color:#333}
+.cell.extra{background:#0b0b0b;border:1px dashed #3a3a3a}
+.cell.extra .cn{color:#9a9a9a}
+.cell.extra::after{content:attr(data-x);position:absolute;bottom:4px;right:6px;font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:#555}
+
+/* personal documents */
+.lock{font-size:11px;font-weight:600;color:#9a9a9a;border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.doc{border-top:1px solid var(--line)}
+.doc .bk{border-top:0}
+.doc.open{background:#0c0c0c;border:1px solid var(--line);border-radius:14px;padding:0 10px 8px;margin:6px 0}
+.dstat{font-size:12px;margin-top:2px}
+.dstat.ok{color:#8fcf9a}.dstat.warn{color:#f0c46a}.dstat.bad{color:var(--danger)}
+.docbody textarea{min-height:54px;text-transform:none;letter-spacing:0;font-weight:400}
+.bgrid label select{text-transform:none;letter-spacing:0;font-weight:400}
+.docs select.addrem{flex:none;max-width:130px}

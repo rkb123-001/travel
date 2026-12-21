@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CATS } from '../lib/constants.js';
-import { fmtDay } from '../lib/dates.js';
+import { fmtDay, dayLabel, isTripDay } from '../lib/dates.js';
 
 export default function PlacesTab({ data, actions, can, setSel }) {
   const { places, stops, trip } = data;
@@ -24,7 +24,7 @@ export default function PlacesTab({ data, actions, can, setSel }) {
               <span className="sym" aria-hidden="true">{cat.e}</span>
               <button className="lnk sp" onClick={() => setSel(p.id)}><span className="nm">{p.name}</span></button>
               {p.lat == null && <span className="tag hol">no pin</span>}
-              <span className="small muted" style={{ textAlign: 'right' }}>{ds.length ? ds.map((d) => 'Day ' + (d + 1) + ' · ' + fmtDay(trip, d)).join(' / ') : 'unscheduled'}</span>
+              <span className="small muted" style={{ textAlign: 'right' }}>{ds.length ? ds.map((d) => (isTripDay(trip, d) ? dayLabel(trip, d) + ' · ' : '') + fmtDay(trip, d)).join(' / ') : 'unscheduled'}</span>
             </div>
           );
         })}

@@ -32,7 +32,7 @@ export const localApi = {
     return load().trips.map((t) => ({ ...t, role: 'owner' })).sort((a, b) => b.start_date.localeCompare(a.start_date));
   },
   async createTrip(row) {
-    const t = { id: uid(), owner_id: USER.id, owner_email: USER.email, subtitle: '', map_center: null, info: [], banner_defs: [], created_at: new Date().toISOString(), ...row };
+    const t = { id: uid(), owner_id: USER.id, owner_email: USER.email, subtitle: '', map_center: null, info: [], banner_defs: [], pre_days: 7, post_days: 7, created_at: new Date().toISOString(), ...row };
     load().trips.push(t); save();
     return t;
   },
@@ -85,6 +85,13 @@ export const localApi = {
   async fileUrl(path) { if (!files[path]) throw new Error('In demo mode attached files are kept only until the page is reloaded.'); return files[path]; },
   async removeFiles(paths) { paths.forEach((p) => delete files[p]); },
   async token() { return ''; },
+  async listDocs() { return (load().docs || []).map((r) => ({ ...r })); },
+  async addDoc(row) { const d = load(); (d.docs = d.docs || []).push({ ...row }); save(); },
+  async updateDoc(id, patch) { patchRow(load().docs || [], (r) => r.id === id, patch); save(); },
+  async deleteDoc(id) { const d = load(); d.docs = (d.docs || []).filter((r) => r.id !== id); save(); },
+  async uploadPersonal(path, file) { files[path] = URL.createObjectURL(file); },
+  async personalUrl(path) { if (!files[path]) throw new Error('In demo mode attached files are kept only until the page is reloaded.'); return files[path]; },
+  async removePersonal(paths) { paths.forEach((p) => delete files[p]); },
   async setCalendarFeed() { throw new Error('The live calendar works on the live site, not in demo mode.'); },
   async clearCalendarFeed() {},
 

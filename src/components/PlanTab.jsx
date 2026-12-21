@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CATS, SOC, BANNER_COLOURS } from '../lib/constants.js';
-import { dayCount, dayDate, fmtDay, startOffset, parseDate, toISO } from '../lib/dates.js';
+import { dayCount, dayDate, fmtDay, parseDate, toISO, dayRange, dayLabel, isTripDay, preDays, postDays } from '../lib/dates.js';
 import { stopName } from '../lib/geo.js';
 import { btype } from '../lib/bookings.js';
 import BookingCard from './BookingCard.jsx';
@@ -15,6 +15,7 @@ const sorted = (stops, i) => stops.filter((s) => s.day_idx === i).sort((a, b) =>
 export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   const { trip, days, stops, places } = data;
   const n = dayCount(trip);
+  const [lo, hi] = dayRange(trip); // shown days, including before/after the trip
   const [selDay, setSelDay] = useState(0);
   const [mode, setMode] = useState('cal');
   const [bn, setBn] = useState('');
@@ -24,7 +25,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   const [cal, setCal] = useState(false); // export to calendar
   const defs = trip.banner_defs || [];
   const def = (id) => defs.find((b) => b.id === id);
-  const day = Math.min(selDay, n - 1);
+  const day = Math.max(lo, Math.min(selDay, hi));
 
   useDrag((drag, drop) => {
     if (!can) return;
@@ -49,7 +50,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   const unscheduled = places.filter((p) => !scheduled.has(p.id));
   const removeEnd = (i) => {
     const busy = stops.filter((x) => x.day_idx === i).length;
-    if (busy && !window.confirm('Day ' + (i + 1) + ' has ' + busy + ' item(s). They will be moved to the neighbouring day. Remove it from the trip?')) return;
+    if (busy && !(i === 0 ? preDays(trip) : postDays(trip)) && !window.confirm('Day ' + (i + 1) + ' has ' + busy + ' item(s). They will be moved to the neighbouring day. Remove it from the trip?')) return;
     if (i === 0) actions.setDates(toISO(new Date(parseDate(trip.start_date).getTime() + 864e5)), trip.end_date, true);
     else actions.setDates(trip.start_date, toISO(new Date(parseDate(trip.end_date).getTime() - 864e5)), true);
   };
@@ -64,17 +65,19 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
     <span className="cadd" role="button" tabIndex={0} aria-label={'Add ' + fmtDay(trip, k) + ' to the trip'} data-tip={'Add ' + fmtDay(trip, k)}
       onClick={() => addDay(dayIso(k), before)} onKeyDown={(e) => e.key === 'Enter' && addDay(dayIso(k), before)}>+</span>
   );
-  const off = startOffset(trip);
-  for (let i = 0; i < off; i++) { const k = i - off; cells.push(<div key={'b' + i} className="cell blank">{plus(k, true)}<span className="bdate">{dayDate(trip, k).getUTCDate()}</span></div>); }
-  for (let i = 0; i < n; i++) {
+  // calendar grid: whole weeks covering the before-days, the trip and the after-days
+  const off = (dayDate(trip, lo).getUTCDay() + 6) % 7; // Monday first
+  for (let i = 0; i < off; i++) { const k = lo - off + i; cells.push(<div key={'b' + i} className="cell blank">{plus(k, true)}<span className="bdate">{dayDate(trip, k).getUTCDate()}</span></div>); }
+  for (let i = lo; i <= hi; i++) {
     const dd = days[i] || {};
     const st = sorted(stops, i);
+    const extra = !isTripDay(trip, i);
     cells.push(
-      <button key={i} className={'cell' + (i === day ? ' sel' : '')} data-drop={'day:' + i} onClick={() => { setSelDay(i); setMode('cal'); }} aria-label={'Day ' + (i + 1) + ' ' + fmtDay(trip, i)}>
+      <button key={i} className={'cell' + (i === day ? ' sel' : '') + (extra ? ' extra' : '')} data-x={extra ? (i < 0 ? 'before' : 'after') : undefined} data-drop={'day:' + i} onClick={() => { setSelDay(i); setMode('cal'); }} aria-label={dayLabel(trip, i) + ' ' + fmtDay(trip, i)}>
         {(dd.banners || []).length > 0 && (
           <div className="bnbar">{dd.banners.map((id) => { const b = def(id); return b ? <span key={id} data-drag={'banner:' + id + ':' + i} style={{ background: b.c }}>{b.n}</span> : null; })}</div>
         )}
-        <div className="cn">{dayDate(trip, i).getUTCDate()}{(i === 0 || dayDate(trip, i).getUTCDate() === 1) && <span className="muted" style={{ fontWeight: 500, fontSize: 11 }}> {fmtDay(trip, i, { weekday: undefined, day: undefined })}</span>}</div>
+        <div className="cn">{dayDate(trip, i).getUTCDate()}{(i === lo || i === 0 || dayDate(trip, i).getUTCDate() === 1) && <span className="muted" style={{ fontWeight: 500, fontSize: 11 }}> {fmtDay(trip, i, { weekday: undefined, day: undefined })}</span>}</div>
         {dd.title && <span className="ctag">{dd.title}</span>}
         <div>
           {st.slice(0, 4).map((s) => {
@@ -86,14 +89,19 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
           {(dd.soc || []).map((k) => <span key={k} className="chip" data-tip={SOC[k].n} style={{ background: SOC[k].c }}>{SOC[k].e}</span>)}
         </div>
         {can && n > 1 && (i === 0 || i === n - 1) && (
-          <span className="cdel" role="button" tabIndex={0} aria-label={'Remove ' + fmtDay(trip, i) + ' from the trip'} data-tip={'Remove ' + fmtDay(trip, i)}
+          <span className="cdel" role="button" tabIndex={0} aria-label={'Remove ' + fmtDay(trip, i) + ' from the trip'} data-tip={'Remove ' + fmtDay(trip, i) + ' from the trip'}
             onClick={(e) => { e.stopPropagation(); removeEnd(i); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); removeEnd(i); } }}>−</span>
+        )}
+        {can && extra && (
+          <span className="cadd small" role="button" tabIndex={0} aria-label={'Make ' + fmtDay(trip, i) + ' a trip day'} data-tip={'Make this a trip day'}
+            onClick={(e) => { e.stopPropagation(); addDay(dayIso(i), i < 0); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); addDay(dayIso(i), i < 0); } }}>+</span>
         )}
       </button>,
     );
   }
-  const tail = (off + n) % 7 === 0 ? 7 : 7 - ((off + n) % 7);
-  for (let j = 0; j < tail; j++) { const k = n + j; cells.push(<div key={'t' + j} className="cell blank">{plus(k, false)}<span className="bdate">{dayDate(trip, k).getUTCDate()}</span></div>); }
+  const shown = off + (hi - lo + 1);
+  const tail = shown % 7 === 0 ? 0 : 7 - (shown % 7);
+  for (let j = 0; j < tail; j++) { const k = hi + 1 + j; cells.push(<div key={'t' + j} className="cell blank">{plus(k, false)}<span className="bdate">{dayDate(trip, k).getUTCDate()}</span></div>); }
 
   return (
     <div>
@@ -158,7 +166,14 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
 
       {mode === 'cal'
         ? <DayCard i={day} {...{ data, actions, can, setSel, def, setBk }} />
-        : Array.from({ length: n }, (_, i) => <DayCard key={i} i={i} {...{ data, actions, can, setSel, def, setBk }} />)}
+        : Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).map((i) => (
+          <React.Fragment key={i}>
+            {i === lo && lo < 0 && <h3 className="sechead">Before the trip</h3>}
+            {i === 0 && lo < 0 && <h3 className="sechead">The trip</h3>}
+            {i === n && <h3 className="sechead">After the trip</h3>}
+            <DayCard i={i} {...{ data, actions, can, setSel, def, setBk }} />
+          </React.Fragment>
+        ))}
     </div>
   );
 }
@@ -169,14 +184,14 @@ function DayCard({ i, data, actions, can, setSel, def, setBk }) {
   const st = sorted(stops, i);
   const [ev, setEv] = useState('');
   const here = new Set(st.map((s) => s.place_id));
-  const n = dayCount(trip);
+  const [lo, hi] = dayRange(trip);
   return (
-    <div className="card day" data-drop={'day:' + i}>
+    <div className={'card day' + (isTripDay(trip, i) ? '' : ' extra')} data-drop={'day:' + i}>
       {(dd.banners || []).length > 0 && (
         <div className="bnbar lg">{dd.banners.map((id) => { const b = def(id); return b ? <span key={id} data-drag={can ? 'banner:' + id + ':' + i : undefined} style={{ background: b.c }}>{b.n}</span> : null; })}</div>
       )}
       <h3>
-        <span>Day {i + 1} · {fmtDay(trip, i)}</span>
+        <span>{dayLabel(trip, i)} · {fmtDay(trip, i)}</span>
         <input type="text" className="dtitle" key={'t' + i + dd.title} disabled={!can} defaultValue={dd.title} placeholder={can ? 'Add a title (e.g. Rottnest Island)' : ''} aria-label="Day title" onBlur={(e) => e.target.value !== dd.title && actions.setDay(i, { title: e.target.value })} />
       </h3>
       <div className="chips">
@@ -205,7 +220,7 @@ function DayCard({ i, data, actions, can, setSel, def, setBk }) {
                 <button className="mini" aria-label="Move down" disabled={k === st.length - 1} onClick={() => actions.shiftStop(s.id, 1)}>↓</button>
                 <select aria-label="Move to day" value="" style={{ width: 62, padding: '3px 4px' }} onChange={(e) => e.target.value !== '' && actions.moveStop(s.id, +e.target.value)}>
                   <option value="">Move</option>
-                  {Array.from({ length: n }, (_, d) => d !== i && <option key={d} value={d}>Day {d + 1}</option>)}
+                  {Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).map((d) => d !== i && <option key={d} value={d}>{isTripDay(trip, d) ? dayLabel(trip, d) : fmtDay(trip, d)}</option>)}
                 </select>
                 <button className="mini" aria-label="Mark done" onClick={() => actions.setStop(s.id, { done: !s.done })}>{s.done ? '↺' : '✓'}</button>
                 <button className="mini" aria-label="Remove from day" onClick={() => actions.removeStop(s.id)}>✕</button>
@@ -234,6 +249,8 @@ function DatesDialog({ trip, stops, actions, onClose }) {
   const [s, setS] = useState(trip.start_date);
   const [e, setE] = useState(trip.end_date);
   const [keep, setKeep] = useState('dates');
+  const [pre, setPre] = useState(String(preDays(trip)));
+  const [post, setPost] = useState(String(postDays(trip)));
   const [err, setErr] = useState('');
   const shiftISO = (iso, d) => toISO(new Date(parseDate(iso).getTime() + d * 864e5));
   const nDays = e >= s ? dayCount({ start_date: s, end_date: e }) : 0;
@@ -243,8 +260,10 @@ function DatesDialog({ trip, stops, actions, onClose }) {
     if (nDays > 120) { setErr('Trips can be at most 120 days.'); return; }
     const kd = keep === 'dates';
     const shift = kd ? Math.round((parseDate(trip.start_date) - parseDate(s)) / 864e5) : 0;
-    const out = stops.filter((x) => x.day_idx + shift < 0 || x.day_idx + shift > nDays - 1).length;
-    if (out && !window.confirm(out + ' item(s) fall outside the new dates and will be moved to the nearest day in the range. Continue?')) return;
+    const pb = Math.max(0, Math.min(60, parseInt(pre, 10) || 0)); const pa = Math.max(0, Math.min(60, parseInt(post, 10) || 0));
+    const out = stops.filter((x) => x.day_idx + shift < -pb || x.day_idx + shift > nDays - 1 + pa).length;
+    if (out && !window.confirm(out + ' item(s) fall outside the days shown and will be moved to the nearest day. Continue?')) return;
+    if (pb !== preDays(trip) || pa !== postDays(trip)) actions.setTrip({ pre_days: pb, post_days: pa });
     actions.setDates(s, e, kd); onClose();
   };
   return (
@@ -264,6 +283,11 @@ function DatesDialog({ trip, stops, actions, onClose }) {
             <div><label className="f" htmlFor="d2">End</label><input id="d2" type="date" value={e} onChange={(x) => setE(x.target.value)} /></div>
           </div>
           <p className="small muted">{nDays ? nDays + ' days' : ''}</p>
+          <label className="f">Also show days around the trip (for prep and what comes straight after; they aren't trip days)</label>
+          <div className="grid2">
+            <div><label className="small muted" htmlFor="pre">Days before</label><input id="pre" type="number" min="0" max="60" value={pre} onChange={(x) => setPre(x.target.value)} /></div>
+            <div><label className="small muted" htmlFor="post">Days after</label><input id="post" type="number" min="0" max="60" value={post} onChange={(x) => setPost(x.target.value)} /></div>
+          </div>
           <label className="f">What happens to your plans if the start date moves?</label>
           <label className="row" style={{ border: 0 }}><input type="radio" name="keep" checked={keep === 'dates'} onChange={() => setKeep('dates')} /><span className="sp">Keep them on the same dates (best for extending either side)</span></label>
           <label className="row" style={{ border: 0 }}><input type="radio" name="keep" checked={keep === 'days'} onChange={() => setKeep('days')} /><span className="sp">Move them with the trip (same day numbers, new dates — best if the whole trip is rescheduled)</span></label>

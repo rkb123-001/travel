@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, demoMode } from './lib/api.js';
+import { clearPrivate } from './lib/offline.js';
 import Auth from './components/Auth.jsx';
 import TripList from './components/TripList.jsx';
 import TripView from './components/TripView.jsx';
@@ -37,7 +38,7 @@ export default function App() {
   if (!user) return <Auth />;
 
   const m = path.match(/^\/trip\/([^/]+)/);
-  const signOut = async () => { await api.signOut(); setUser(null); go('/'); };
+  const signOut = async () => { await api.signOut(); await clearPrivate(); setUser(null); go('/'); };
   return (
     <>
       <div className="topbar noprint">

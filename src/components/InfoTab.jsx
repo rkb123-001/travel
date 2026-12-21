@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useDrag } from '../lib/useDrag.js';
 import ImportDialog from './ImportDialog.jsx';
 import BookingList from './BookingList.jsx';
+import DocumentsCard from './DocumentsCard.jsx';
 import { demoMode } from '../lib/api.js';
 
 export default function InfoTab({ data, actions, can, setSel }) {
@@ -34,6 +35,7 @@ export default function InfoTab({ data, actions, can, setSel }) {
         {data.bookingsReady && !bookings.length && <div className="empty">Flights, stays, car hire, tickets and tables. Import confirmation emails, PDFs or screenshots and they're sorted here, put on the calendar and the map.</div>}
         <BookingList data={data} actions={actions} can={can} setSel={setSel} />
       </div>
+      <DocumentsCard trip={trip} />
       <div className="card">
         <h2 style={{ fontSize: 16, marginBottom: 6 }}>Key info</h2>
         {!info.length && <div className="empty">Addresses, phone numbers, wifi passwords, anything else you want handy.</div>}
