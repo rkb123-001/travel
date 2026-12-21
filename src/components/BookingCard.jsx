@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { BTYPES, btype, whenLine } from '../lib/bookings.js';
+import { BTYPES, btype, summary } from '../lib/bookings.js';
 import { geocode } from '../lib/geo.js';
 import LazyInput from './LazyInput.jsx';
 
 // One booking: a compact summary that opens into an editor.
-export default function BookingCard({ b, data, actions, can, setSel, open: open0 = false, onClose }) {
+export default function BookingCard({ b, data, actions, can, setSel, open: open0 = false, onClose, leg = false, hideRef = false }) {
   const [open, setOpen] = useState(open0);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,11 +34,11 @@ export default function BookingCard({ b, data, actions, can, setSel, open: open0
 
   if (!open) {
     return (
-      <button className="bk" onClick={() => setOpen(true)}>
+      <button className={'bk' + (leg ? ' leg' : '')} onClick={() => setOpen(true)}>
         <span className="sym" aria-hidden="true">{t.e}</span>
         <span className="sp">
-          <b>{b.title || t.n}</b>
-          <span className="small muted">{[whenLine(b), b.reference && 'Ref ' + b.reference].filter(Boolean).join(' · ')}</span>
+          <b>{(leg ? String(b.title || '').replace(/^[^:]{2,40}:\s*/, '') : b.title) || t.n}</b>
+          <span className="small muted">{[summary(b), !hideRef && b.reference && 'Ref ' + b.reference].filter(Boolean).join(' · ')}</span>
         </span>
         {(b.files || []).length > 0 && <span className="small muted" data-tip={(b.files || []).map((f) => f.name).join(', ')}>📎 {b.files.length}</span>}
       </button>

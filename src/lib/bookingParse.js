@@ -66,11 +66,15 @@ export async function pdfToText(buf) {
   for (let i = 1; i <= Math.min(doc.numPages, 20); i++) {
     const page = await doc.getPage(i);
     const c = await page.getTextContent();
-    let line = ''; let lastY = null; const lines = [];
+    let line = ''; let lastY = null; let lastEnd = null; const lines = [];
     c.items.forEach((it) => {
-      const y = Math.round(it.transform[5]);
-      if (lastY !== null && Math.abs(y - lastY) > 3) { lines.push(line); line = ''; }
-      line += (line && !line.endsWith(' ') ? ' ' : '') + it.str; lastY = y;
+      if (!it.str && !it.hasEOL) return;
+      const x = it.transform[4]; const y = Math.round(it.transform[5]); const fs = Math.abs(it.transform[0]) || 10;
+      if (lastY !== null && Math.abs(y - lastY) > 3) { lines.push(line); line = ''; lastEnd = null; }
+      const gap = lastEnd === null ? 0 : x - lastEnd;
+      if (line && !line.endsWith(' ') && !it.str.startsWith(' ') && gap > fs * 0.2) line += ' ';
+      line += it.str; lastY = y; lastEnd = x + (it.width || 0);
+      if (it.hasEOL) { lines.push(line); line = ''; lastEnd = null; lastY = null; }
     });
     lines.push(line); pages.push(lines.join('\n'));
   }
@@ -91,7 +95,7 @@ function findDates(text, fallbackYear) {
   const out = [];
   const add = (idx, len, y, m, d) => { if (m >= 0 && m < 12 && d >= 1 && d <= 31) out.push({ idx, end: idx + len, date: iso(y, m, d) }); };
   let r;
-  const re1 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MON}\\.?,?\\s*(\\d{4})?\\b`, 'gi'); // 10 Dec 2026
+  const re1 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s/-]+(?:of\\s+)?${MON}\\.?[,\\s/-]*(\\d{4})?\\b`, 'gi'); // 10 Dec 2026, 22/Dec/2026
   while ((r = re1.exec(text))) add(r.index, r[0].length, r[3] ? +r[3] : fallbackYear, MONTHS[r[2].slice(0, 3).toLowerCase()] ?? MONTHS[r[2].slice(0, 4).toLowerCase()], +r[1]);
   const re2 = new RegExp(`\\b${MON}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(\\d{4})?\\b`, 'gi'); // December 10, 2026
   while ((r = re2.exec(text))) add(r.index, r[0].length, r[3] ? +r[3] : fallbackYear, MONTHS[r[1].slice(0, 3).toLowerCase()], +r[2]);
@@ -104,8 +108,11 @@ function findDates(text, fallbackYear) {
 }
 function findTimes(text) {
   const out = []; let r;
-  const re = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(am|pm|a\.m\.|p\.m\.)?(?![\d.:])/gi;
+  const re = /\b([01]?\d|2[0-3])([:.])([0-5]\d)(?::[0-5]\d)?\s*(am|pm|a\.m\.|p\.m\.)?(?![\d.:])/gi;
   while ((r = re.exec(text))) {
+    const before = text.slice(Math.max(0, r.index - 2), r.index);
+    if (/[$£€]\s?$/.test(before) || /[\d.,]$/.test(before) || (r[2] === '.' && !r[4])) continue; // prices like $18.45, not times
+    r = [r[0], r[1], r[3], r[4]]; r.index = re.lastIndex - r[0].length;
     let h = +r[1]; const ap = (r[3] || '').toLowerCase().replace(/\./g, '');
     if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0;
     out.push({ idx: r.index, time: `${pad(h)}:${r[2]}` });
@@ -275,4 +282,188 @@ export function parseBooking(input, trip) {
 export function fmtISO(d) {
   const [y, m, dd] = d.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+// ======================================================================= v2: structured bookings
+// Fallback reader used when Claude isn't available. Returns [{type, title, provider, reference, start_date, start_time,
+// end_date, end_time, location, details:[{k,v}]}]. One entry per flight leg / ferry or train leg.
+const NOISE = /https?:\/\/|file:\/\/|^\d{1,2}\/\d{1,2}\/\d{2,4},\s*\d{1,2}:\d{2}|^page \d+ (of|\/) \d+$|^\d+\/\d+$/i;
+const CUT = /^(copies of receipts|receipt for\b|terms (&|and) conditions$|purchase conditions$|important information$)/i;
+const IGN = /(date of reservation|reservation date|booked on|booking date|created|issued|order date|receipt|transaction|txn|payment|paid on|printed|date of issue|invoice date)/i;
+const START = /(plan start|starts?\b|start (date|time)|depart|departure|leaves|pick[- ]?up|check[- ]?in|^date\b|arrival date|tour date|session|time slot|reservation (for|time))/i;
+const END = /(plan finish|finish|ends?\b|end (date|time)|return\b|arriv|drop[- ]?off|check[- ]?out)/i;
+const JUNK_VAL = /^(selection|allowance|book a|book now|rentals|find us|learn more|checked|purchase now|rent a car|book a room|confirmed|yes|no)$/i;
+const BAD_LABEL = /(system|details$|status|summary|info$|conditions|selection|contact|operator|^email|e-mail|^mobile|^txn|^receipt|^location$|^card)/i;
+const BRANDS = /\b(qatar airways|qantas|virgin australia|jetstar|malaysia airlines|emirates|singapore airlines|british airways|etihad|cathay pacific|air new zealand|rottnest express|sealink|transwa|transperth|hertz|avis|europcar|sixt|thrifty|budget|enterprise|east coast car rentals|airbnb|booking\.com|expedia|hotels\.com|agoda|opentable|getyourguide|viator|klook)\b/i;
+
+const cleanHint = (h) => String(h || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ')
+  .replace(/\b\d{1,2}(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d{2,4}\b/gi, ' ')
+  .replace(/\b(booking|reservation|order)?\s*(confirmation|confirmed|receipt|invoice|e-?ticket|itinerary)\b/gi, ' ')
+  .replace(/\b[A-Z0-9]{6,}\b/g, ' ').replace(/^[\s\-–|:]+|[\s\-–|:]+$/g, '').replace(/\s*[-–|]\s*$/g, '').replace(/\s+/g, ' ').trim();
+
+export function parseBookings(input, trip) {
+  const year = trip && trip.start_date ? +trip.start_date.slice(0, 4) : new Date().getFullYear();
+  const inTrip = (d) => trip && d && d >= trip.start_date && d <= trip.end_date;
+  const raw = (input.text || '').replace(/\r/g, '').replace(/\u00a0/g, ' ').replace(/ *\t[ \t]*/g, '\t').replace(/ +/g, ' ');
+  let lines = raw.split('\n').map((l) => l.replace(/^\t+|\t+$/g, '').trim()).filter((l) => l && !NOISE.test(l));
+  const cut = lines.findIndex((l) => CUT.test(l));
+  if (cut > 3) lines = lines.slice(0, cut);
+  const text = lines.join('\n');
+  const low = text.toLowerCase();
+  const hint = cleanHint(input.subject || input.name || '');
+
+  // per-line dates and times (ignoring booking/payment dates)
+  const info = lines.map((l, i) => {
+    const ds = findDates(l, year); const ts = findTimes(l);
+    return { i, l, date: ds[0] && ds[0].date, time: ts[0] && ts[0].time, ign: IGN.test(l) || IGN.test(lines[i - 1] || '') && !ds.length };
+  });
+  const whenAt = (i, span = 3) => { // date on line i (or the next lines) + the nearest time
+    let date = null; let time = null;
+    for (let k = i; k < Math.min(lines.length, i + span); k++) { if (!date && info[k].date && !info[k].ign) date = info[k].date; if (!time && info[k].time && !info[k].ign) time = info[k].time; if (date && time) break; }
+    return date || time ? { date, time } : null;
+  };
+  const labelled = (re, span) => { for (const x of info) if (re.test(x.l) && !x.ign) { const w = whenAt(x.i, span); if (w && w.date) return w; } return null; };
+
+  // ---- type
+  const cnt = (re) => (low.match(re) || []).length;
+  const score = {
+    flight: cnt(/\b(flight|boarding|airline|e-?ticket|baggage|terminal|airport|pnr)\b/g) * 2,
+    stay: cnt(/\b(check-?in|check-?out|nights?)\b/g) * 3 + cnt(/\b(hotel|resort|accommodation|airbnb|room type|apartment|motel|lodge|guesthouse|chalet|villa)\b/g),
+    car: cnt(/\b(car hire|car rental|rental car|vehicle|hertz|avis|europcar|sixt|thrifty)\b/g) * 3,
+    transport: cnt(/\b(ferry|ferries|train|coach|bus|rail|platform|carriage|sealink|transwa|transperth|rottnest express)\b/g) * 2,
+    activity: cnt(/\b(tour|tickets?|admission|entry|experience|event|activity|session|show|museum|kayak|cruise|bikes?|snorkel|hire|rental|lesson|class)\b/g),
+    food: cnt(/\b(table for|restaurant|dinner|lunch|brunch|opentable|covers|dining)\b/g) * 2,
+  };
+  if (/check-?in/.test(low) && /check-?out/.test(low)) score.stay += 6;
+  let type = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+  type = type[1] >= 2 ? type[0] : 'other';
+
+  // ---- shared fields
+  let reference = '';
+  { const re = /\b(?:booking|confirmation|reservation|order|itinerary|pnr|reference)\b[ \t]*(?:reference|ref\.?|number|no\.?|code|id|#)?[ \t]*(?:\((?:pnr|ref)\))?[ \t]*(?:is)?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9-]{4,15})\b/gi; let m;
+    while ((m = re.exec(text))) { if (/\d/.test(m[1]) || /^[A-Z0-9]{6}$/.test(m[1])) { reference = m[1].toUpperCase(); break; } } }
+  let provider = '';
+  { const m = text.match(/\b(?:booking|booked|travelling|traveling|flying|staying|reservation) with ([A-Z][\w&'.-]*(?: [A-Z][\w&'.-]*){0,4})/); if (m) provider = m[1].replace(/[.,]$/, ''); }
+  if (!provider) { const b = text.match(BRANDS); if (b) provider = b[0].replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\.Com\b/, '.com'); }
+  if (!provider) provider = lines.slice(0, 6).find((l) => l.length < 45 && !/\d|:|@/.test(l) && l.split(' ').length <= 5 && !/^(tax invoice|invoice|receipt|booking|confirm|order|thank|dear|details|your|hello|hi\b)/i.test(l)) || '';
+
+  const details = [];
+  const add = (k, v) => { v = String(v || '').replace(/^[:\s]+/, '').trim(); if (v && !details.some((d) => d.k.toLowerCase() === k.toLowerCase() || d.v.toLowerCase() === v.toLowerCase())) details.push({ k, v }); };
+  // passengers written like "/Name One/Name Two"
+  { const blk = []; lines.forEach((l, i) => { if (/^\/[A-Za-z]/.test(l)) blk.push(l + (lines[i + 1] && /^[a-z]+\/?[A-Za-z ]*$/.test(lines[i + 1]) ? ' ' + lines[i + 1] : '')); });
+    const names = [...new Set(blk.join('/').split('/').map((x) => x.trim().replace(/\b\w/g, (c) => c.toUpperCase())).filter((x) => x.length > 2))];
+    if (names.length) add('Passengers', names.join(', ')); }
+  // order items "1 Adult Bike - Small 1 $35.00"
+  { const items = lines.map((l) => l.match(/^\d{1,2}\s+(.{3,50}?)\s+(\d{1,2})\s+[$£€]\s?[\d.,]+$/)).filter(Boolean).map((m) => `${m[1]}${+m[2] > 1 ? ' × ' + m[2] : ''}`);
+    if (items.length) add('Items', items.join(', ')); }
+  // "Label: value" lines
+  labelledLines(lines).forEach((f) => { if (!BAD_LABEL.test(f.k) && !JUNK_VAL.test(f.v.replace(/^[:\s]+/, '')) && !/^(date|time|booking ref|reference|booking reference|confirmation number|reservation number|order number|pnr|plan start at|plan finish at|created at)$/i.test(f.k) && !IGN.test(f.k)) add(f.k, f.v); });
+  // address (joins a line ending in a comma with the next)
+  let location = '';
+  for (let i = 0; i < lines.length && !location; i++) {
+    const cand = lines[i] + (lines[i].endsWith(',') && lines[i + 1] ? ' ' + lines[i + 1] : '');
+    if (cand.length < 140 && /\b(street|st|road|rd|avenue|ave|drive|dr|lane|terrace|tce|highway|hwy|parade|pde|place|pl|way|crescent|boulevard|esplanade|square|close|wharf|jetty|quay)\b\.?/i.test(cand) && /\b(WA|NSW|VIC|QLD|SA|TAS|NT|ACT|\d{4,5}|[A-Z]{1,2}\d{1,2}[A-Z]?\s?\d[A-Z]{2})\b/.test(cand)) location = cand.replace(/^(address|location|located)\s*[:：]?\s*/i, '').replace(/,$/, '');
+  }
+  { const biz = lines.filter((l) => !/@|^(customer|guest|passenger|mobile|your)/i.test(l)).map((l) => l.match(/(\+\d{1,3}\s?\(?\d{1,2}\)?[\d\s]{6,14}\d)\s*$/)).filter(Boolean);
+    const m = text.match(/(?:phone|tel|telephone|call us|contact us)[^\d+\n]{0,12}(\+?\d[\d\s()-]{6,18}\d)/i) || biz[biz.length - 1];
+    if (m && !details.some((d) => /phone|tel/i.test(d.k))) add('Phone', m[1].replace(/\s+/g, ' ')); }
+  { const order = [/grand total[^\d$£€\n]{0,12}((?:[A-Z]{3}|A?U?\$|[$£€])\s?\d[\d,]*(?:\.\d{2})?)/i, /total paid[^\d$£€\n]{0,12}((?:[A-Z]{3}|A?U?\$|[$£€])\s?\d[\d,]*(?:\.\d{2})?)/i, /total (?:gross|price|amount|cost)?[^\d$£€\n]{0,20}?((?:[A-Z]{3}|A?U?\$|[$£€])\s?\d[\d,]*(?:\.\d{2})?)/i];
+    for (const re of order) { const m = text.match(re); if (m) { add('Total paid', m[1]); break; } } }
+  const base = { provider, reference, location, details };
+
+  // ---- flights: one booking per leg
+  if (type === 'flight') {
+    const fl = [];
+    lines.forEach((l, i) => {
+      const re = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b(?![/\d])/g; let m;
+      while ((m = re.exec(l))) {
+        if (/^(AM|PM|TO|NO|OF|IN|ON|AT|BY|UK|US|AU|WA|ID|FY|PO|GST|AB)$/.test(m[1]) || /^\d{4}$/.test(m[2]) && +m[2] > 1900 && +m[2] < 2100 && !/flight|^\s*[A-Z\d]{2}\s?\d{4}\s*$/i.test(l)) continue;
+        if (l.length > 50 && !/flight|operated|→|->/i.test(l)) continue;
+        const code = m[1] + ' ' + m[2];
+        if (!fl.some((f) => f.code === code)) fl.push({ code, i });
+      }
+    });
+    if (fl.length) {
+      const firstDate = info.findIndex((x) => x.date && !x.ign);
+      const before = firstDate >= 0 && firstDate < fl[0].i;
+      return fl.map((f, k) => {
+        const a = before ? (k ? fl[k - 1].i + 1 : 0) : f.i;
+        const z = before ? f.i + 1 : (fl[k + 1] ? fl[k + 1].i : lines.length);
+        const seg = info.slice(a, z);
+        let whens = []; seg.forEach((x) => { if (x.date && !x.ign) { const w = whenAt(x.i, 3); if (w) whens.push(w); } });
+        // a heading date with no time ("Thursday, 31 December 2026") gives way to the same date with a time
+        whens = whens.filter((w, k) => w.time || !whens.slice(k + 1).some((v) => v.date === w.date && v.time));
+        const codes = []; seg.forEach((x) => { const m = x.l.match(/^([A-Z]{3})$/) || x.l.match(/\(([A-Z]{3})\)/); if (m && !/^(AUD|GBP|USD|EUR|PNR|GST|ABN|QAR)$/.test(m[1])) codes.push(m[1]); const r = x.l.match(/\b([A-Z]{3})\s*(?:→|->|–|-|to)\s*([A-Z]{3})\b/); if (r) codes.push(r[1], r[2]); });
+        const dep = codes[0]; const arr = codes.length > 1 ? codes[codes.length - 1] : '';
+        const airport = seg.map((x) => x.l).find((l) => /airport/i.test(l)) || '';
+        const s0 = whens[0]; const s1 = whens.length > 1 ? whens[whens.length - 1] : null;
+        return {
+          ...base, type: 'flight', title: `${f.code.replace(' ', '')}${dep && arr ? ` ${dep} → ${arr}` : ''}`,
+          start_date: (s0 && s0.date) || '', start_time: (s0 && s0.time) || '', end_date: (s1 && s1.date) || '', end_time: (s1 && s1.time) || '',
+          location: airport.replace(/^[^,]*,\s*/, '') || (dep ? dep + ' airport' : ''), details: k === 0 ? details : [],
+        };
+      });
+    }
+  }
+  // ---- ferry / train legs written as "10:30 am B Shed Fremantle to Rottnest Island"
+  const legs = [];
+  info.forEach((x) => {
+    const m = x.l.match(/^(\d{1,2}[:.]\d{2}\s*(?:am|pm)?)\s+(.{2,60}?)\s+to\s+(.{2,60}?)(?:\s*\(.*\))?$/i);
+    if (!m) return;
+    let date = null; for (let k = x.i; k >= 0 && !date; k--) if (info[k].date && !info[k].ign) date = info[k].date;
+    legs.push({ date, time: findTimes(m[1])[0] && findTimes(m[1])[0].time, from: m[2].trim(), to: m[3].trim() });
+  });
+  if (legs.length) {
+    const who = provider || btypeName(type);
+    return legs.map((g, k) => ({ ...base, type: type === 'activity' ? 'transport' : type, title: `${who}: ${g.from} → ${g.to}`, start_date: g.date || '', start_time: g.time || '', end_date: '', end_time: '', location: g.from, details: k === 0 ? details : [] }));
+  }
+  // ---- everything else: one booking
+  const start = labelled(START, 3) || (() => { const x = info.find((y) => y.date && !y.ign && inTrip(y.date)) || info.find((y) => y.date && !y.ign); return x ? whenAt(x.i, 3) : null; })();
+  const end = labelled(END, 3);
+  const title = (type !== 'flight' && hint && hint.split(' ').length >= 2 ? hint : '') || provider || hint || btypeName(type);
+  return [{
+    ...base, type, title: title.slice(0, 70),
+    start_date: (start && start.date) || '', start_time: (start && start.time) || '',
+    end_date: end && end.date && (!start || end.date >= start.date) ? end.date : '', end_time: (end && end.date && (!start || end.date >= start.date) && end.time) || '',
+  }];
+}
+const btypeName = (t) => (TYPES[t] || TYPES.other).n;
+function labelledLines(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m = l.match(/^([A-Za-z][A-Za-z0-9 /&'()#.-]{1,34}?)\s*(?:[:：]|\t)\s*(.{1,140})$/);
+    if (m && /\d$/.test(m[1].trim()) && /^\d/.test(m[2])) m = null;
+    if (m && LABELS.test(m[1].trim()) && m[1].trim().split(' ').length <= 4) { out.push({ k: tidyLabel(m[1]), v: m[2].trim() }); continue; }
+    if (l.length < 36 && LABELS.test(l) && l.split(' ').length <= 4 && /^[A-Za-z][A-Za-z /&'()#-]*$/.test(l) && i + 1 < lines.length) {
+      const v = lines[i + 1].trim();
+      if (v && v.length <= 120 && /\d|[A-Z]{2}/.test(v) && !LABELS.test(v.split(/\s/)[0] + ' ')) { out.push({ k: tidyLabel(l), v }); i++; }
+    }
+  }
+  return out;
+}
+
+// Everything in a document a person might want to pick by hand in the review screen.
+export function pickList(plain, trip) {
+  const year = trip && trip.start_date ? +trip.start_date.slice(0, 4) : new Date().getFullYear();
+  const lines = String(plain || '').replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l && !NOISE.test(l));
+  const whens = []; const seenW = new Set();
+  lines.forEach((l, i) => {
+    const ds = findDates(l, year); const ts = findTimes(l);
+    ds.forEach((d) => {
+      let t = ts[0] && ts[0].time;
+      if (!t) for (let k = i + 1; k < Math.min(lines.length, i + 3) && !t; k++) { const tt = findTimes(lines[k])[0]; if (tt && !findDates(lines[k], year).length) t = tt.time; }
+      const key = d.date + ' ' + (t || '');
+      if (!seenW.has(key)) { seenW.add(key); whens.push({ date: d.date, time: t || '', ctx: l.length > 60 ? l.slice(0, 57) + '…' : l }); }
+    });
+    if (!ds.length) ts.forEach((t) => { const key = ' ' + t.time; if (!seenW.has(key)) { seenW.add(key); whens.push({ date: '', time: t.time, ctx: l.length > 60 ? l.slice(0, 57) + '…' : l }); } });
+  });
+  const texts = [...new Set(lines.flatMap((l) => {
+    const out = [];
+    if (l.length >= 3 && l.length <= 90) out.push(l);
+    const kv = l.match(/^[^:：]{2,40}[:：]\s*(.{2,90})$/); if (kv) out.push(kv[1].trim());
+    (l.match(/\b[A-Z0-9][A-Z0-9-]{4,15}\b/g) || []).filter((c) => /\d/.test(c) && /[A-Z]|\d{5,}/.test(c)).forEach((c) => out.push(c));
+    return out;
+  }))].slice(0, 250);
+  return { whens, texts };
 }

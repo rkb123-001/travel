@@ -2,6 +2,19 @@ import React, { useState } from 'react';
 import { readSources } from '../lib/aiRead.js';
 import { BTYPES, btype, fmtWhen } from '../lib/bookings.js';
 import { geocode } from '../lib/geo.js';
+import { pickList } from '../lib/bookingParse.js';
+import { fmtWhen as fw } from '../lib/bookings.js';
+
+// small menu: choose a value found in the document
+function Pick({ options, onPick, label }) {
+  if (!options || !options.length) return null;
+  return (
+    <select className="pick" value="" aria-label={label} title={label} onChange={(e) => { const o = options[+e.target.value]; if (o) onPick(o.v); }}>
+      <option value="">▾</option>
+      {options.map((o, i) => <option key={i} value={i}>{o.t}</option>)}
+    </select>
+  );
+}
 
 let n = 0;
 const key = () => 'k' + (++n);
@@ -27,7 +40,7 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
         if (!r.bookings.length) say(`${r.name}: no bookings found.`);
         if (r.note) say(`${r.name}: ${r.note}`);
         setItems((xs) => [...xs, ...r.bookings.map((b) => ({
-          ...b, key: key(), source: r.name, how: r.how, file: r.src.file || null, keepFile: !!r.src.file,
+          ...b, key: key(), source: r.name, how: r.how, file: r.src.file || null, keepFile: !!r.src.file, pick: pickList(r.plain, trip), plain: r.plain,
           details: b.details.map((d) => ({ ...d, on: true })), cal: !!b.start_date, map: !!(b.location && b.type !== 'flight'),
         }))]);
       });
@@ -75,7 +88,7 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
     <div className="modal wide" onClick={() => !saving && onClose(null)}>
       <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Import bookings">
         <h2>Import bookings</h2>
-        <p className="note">Drop confirmation emails (.eml), PDFs, screenshots or photos of tickets, or paste the email text. Claude reads them and sorts out the details; check everything before saving.</p>
+        <p className="note">Drop confirmation emails (.eml), PDFs, screenshots or photos of tickets, or paste the email text. Claude reads them and sorts out the details. Check everything before saving; if something is wrong, use ▾ next to a field to pick the right value from the document.</p>
 
         <label className={'drop' + (over ? ' over' : '')}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
@@ -89,6 +102,9 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
 
         {items.map((b) => {
           const t = btype(b.type);
+          const P = b.pick || { whens: [], texts: [] };
+          const txt = P.texts.map((v) => ({ t: v.length > 70 ? v.slice(0, 67) + '…' : v, v }));
+          const wh = P.whens.map((w) => ({ t: `${fw(w.date, w.time)}  —  ${w.ctx}`, v: w }));
           return (
             <div key={b.key} className="card imp">
               <div className="row" style={{ border: 0, paddingTop: 0 }}>
@@ -96,24 +112,30 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
                   {Object.entries(BTYPES).map(([k, x]) => <option key={k} value={k}>{x.e} {x.n}</option>)}
                 </select>
                 <input type="text" className="sp" value={b.title} placeholder="Name" aria-label="Booking name" onChange={(e) => upd(b.key, { title: e.target.value })} />
+                <Pick label="Pick the name from the document" options={txt} onPick={(v) => upd(b.key, { title: v })} />
                 <button className="mini" aria-label="Discard" onClick={() => setItems((xs) => xs.filter((x) => x.key !== b.key))}>✕</button>
               </div>
               <div className="small muted">{b.source}{b.how === 'basic' ? ' · read with the basic reader, so check carefully' : ''}</div>
               <div className="bgrid">
-                <label>Reference<input type="text" value={b.reference} onChange={(e) => upd(b.key, { reference: e.target.value })} /></label>
-                <label>Company<input type="text" value={b.provider} onChange={(e) => upd(b.key, { provider: e.target.value })} /></label>
-                <label>{t.start}<span className="dt"><input type="date" value={b.start_date} onChange={(e) => upd(b.key, { start_date: e.target.value })} /><input type="time" value={b.start_time} onChange={(e) => upd(b.key, { start_time: e.target.value })} /></span></label>
-                <label>{t.end}<span className="dt"><input type="date" value={b.end_date} onChange={(e) => upd(b.key, { end_date: e.target.value })} /><input type="time" value={b.end_time} onChange={(e) => upd(b.key, { end_time: e.target.value })} /></span></label>
-                <label className="full">Where<input type="text" value={b.location} onChange={(e) => upd(b.key, { location: e.target.value })} /></label>
+                <label>Reference<span className="dt"><input type="text" value={b.reference} onChange={(e) => upd(b.key, { reference: e.target.value })} /><Pick label="Pick the reference from the document" options={txt} onPick={(v) => upd(b.key, { reference: v })} /></span></label>
+                <label>Company<span className="dt"><input type="text" value={b.provider} onChange={(e) => upd(b.key, { provider: e.target.value })} /><Pick label="Pick the company from the document" options={txt} onPick={(v) => upd(b.key, { provider: v })} /></span></label>
+                <label>{t.start}<span className="dt"><input type="date" value={b.start_date} onChange={(e) => upd(b.key, { start_date: e.target.value })} /><input type="time" value={b.start_time} onChange={(e) => upd(b.key, { start_time: e.target.value })} /><Pick label={'Pick the ' + t.start.toLowerCase() + ' date/time from the document'} options={wh} onPick={(w) => upd(b.key, { ...(w.date ? { start_date: w.date } : {}), ...(w.time ? { start_time: w.time } : {}) })} /></span></label>
+                <label>{t.end}<span className="dt"><input type="date" value={b.end_date} onChange={(e) => upd(b.key, { end_date: e.target.value })} /><input type="time" value={b.end_time} onChange={(e) => upd(b.key, { end_time: e.target.value })} /><Pick label={'Pick the ' + t.end.toLowerCase() + ' date/time from the document'} options={wh} onPick={(w) => upd(b.key, { ...(w.date ? { end_date: w.date } : {}), ...(w.time ? { end_time: w.time } : {}) })} /></span></label>
+                <label className="full">Where<span className="dt"><input type="text" value={b.location} onChange={(e) => upd(b.key, { location: e.target.value })} /><Pick label="Pick the place from the document" options={txt} onPick={(v) => upd(b.key, { location: v })} /></span></label>
               </div>
               {b.details.map((d, i) => (
                 <div key={i} className="row">
                   <input type="checkbox" checked={d.on} aria-label="Keep" onChange={(e) => updD(b.key, i, { on: e.target.checked })} />
                   <input type="text" style={{ width: '30%' }} value={d.k} aria-label="Label" onChange={(e) => updD(b.key, i, { k: e.target.value })} />
                   <input type="text" className="sp" value={d.v} aria-label="Detail" onChange={(e) => updD(b.key, i, { v: e.target.value })} />
+                  <Pick label="Pick from the document" options={txt} onPick={(v) => updD(b.key, i, { v })} />
                 </div>
               ))}
-              <div className="row"><button className="btn" onClick={() => upd(b.key, { details: [...b.details, { k: '', v: '', on: true }] })}>+ Add a detail</button></div>
+              <div className="row">
+                <button className="btn" onClick={() => upd(b.key, { details: [...b.details, { k: '', v: '', on: true }] })}>+ Add a detail</button>
+                {b.plain && <button className="btn" onClick={() => upd(b.key, { showDoc: !b.showDoc })}>{b.showDoc ? 'Hide' : 'Show'} document text</button>}
+              </div>
+              {b.showDoc && <pre className="doctext">{b.plain}</pre>}
               <div className="opts">
                 <label><input type="checkbox" checked={b.cal} disabled={!b.start_date} onChange={(e) => upd(b.key, { cal: e.target.checked })} /> Add to calendar{b.start_date ? ` (${fmtWhen(b.start_date, b.start_time)}${btype(b.type).endOnCal && b.end_date ? ' + ' + t.end.toLowerCase() : ''})` : ''}</label>
                 <label><input type="checkbox" checked={b.map} disabled={!b.location && !b.title} onChange={(e) => upd(b.key, { map: e.target.checked })} /> Put on the map</label>

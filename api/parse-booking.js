@@ -1,42 +1,41 @@
-// Vercel serverless function: reads booking confirmations with Claude and returns structured bookings.
+// Vercel serverless function: reads booking confirmations with Claude and returns structured bookings (JSON schema output).
 // Needs ANTHROPIC_API_KEY in the Vercel project's environment variables.
 // Only signed-in users of this app can call it (their Supabase session is checked).
 
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
 const MAX_BODY = 4_200_000;
 
-const TOOL = {
-  name: 'record_bookings',
-  description: 'Record every booking found in the documents.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      bookings: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            source: { type: 'integer', description: 'Number of the Document this booking came from.' },
-            type: { type: 'string', enum: ['flight', 'stay', 'car', 'transport', 'activity', 'food', 'other'], description: 'transport = train, ferry, bus or coach; activity = tour, ticket, event, attraction' },
-            title: { type: 'string', description: 'Short name. Flight: "MH003 LHR → KUL". Stay: property name. Car: company + vehicle. Ferry/tour/restaurant: its name.' },
-            provider: { type: 'string', description: 'Company: airline, hotel brand, rental company, operator. Empty if same as title.' },
-            reference: { type: 'string', description: 'Booking reference / confirmation number / PNR. Empty if none.' },
-            start_date: { type: 'string', description: 'YYYY-MM-DD. Departure, check-in, pick-up or start. Empty if unknown.' },
-            start_time: { type: 'string', description: 'HH:MM 24-hour local time. Empty if unknown.' },
-            end_date: { type: 'string', description: 'YYYY-MM-DD. Arrival, check-out, drop-off or end. Empty if unknown.' },
-            end_time: { type: 'string', description: 'HH:MM 24-hour. Empty if unknown.' },
-            location: { type: 'string', description: 'Where it happens, written so it can be found on a map: name + full address if given. Flight: departure airport. Car: pick-up location. Empty if unknown.' },
-            details: {
-              type: 'array',
-              description: 'Other useful details someone would need on the day, as short label/value pairs: passengers, seats, terminal, gate, baggage, room type, guests, phone, check-in instructions, what is included, total paid (with currency), cancellation deadline. Do not repeat title, reference, dates, times or location. At most 14.',
-              items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] },
-            },
+// JSON shape Claude must return (structured outputs: output_config.format)
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['bookings'],
+  properties: {
+    bookings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['source', 'type', 'title', 'provider', 'reference', 'start_date', 'start_time', 'end_date', 'end_time', 'location', 'details'],
+        properties: {
+          source: { type: 'integer', description: 'Number of the Document this booking came from.' },
+          type: { type: 'string', enum: ['flight', 'stay', 'car', 'transport', 'activity', 'food', 'other'], description: 'transport = train, ferry, bus or coach; activity = tour, ticket, attraction, bike/snorkel/equipment hire' },
+          title: { type: 'string', description: 'Short, specific name. Flight leg: "QR901 PER → DOH". Ferry/train leg: "Rottnest Express: Fremantle → Rottnest Island". Stay: property name. Car: company + car. Hire/tour/restaurant: what it is, e.g. "Bike & snorkel hire".' },
+          provider: { type: 'string', description: 'Company: airline, hotel, operator, rental company. Empty if unknown.' },
+          reference: { type: 'string', description: 'The main booking reference / confirmation number / PNR / order number. Not a payment, receipt, transaction or ticket number. Empty if none.' },
+          start_date: { type: 'string', description: 'YYYY-MM-DD when it happens: departure, check-in, pick-up, start. Never the date it was booked, paid or printed. Empty if unknown.' },
+          start_time: { type: 'string', description: 'HH:MM, 24-hour, local time. Empty if unknown.' },
+          end_date: { type: 'string', description: 'YYYY-MM-DD: arrival, check-out, drop-off, finish. Empty if unknown.' },
+          end_time: { type: 'string', description: 'HH:MM, 24-hour. Empty if unknown.' },
+          location: { type: 'string', description: 'Where it starts, written to be found on a map: place name + full address if given. Flight: departure airport name. Ferry: departure terminal. Empty if unknown.' },
+          details: {
+            type: 'array',
+            description: 'Useful things for the day, short label/value pairs: passengers/guests, seats, terminal, baggage allowance, room or vehicle, items hired, what is included, check-in or boarding instructions, contact phone, total paid with currency, cancellation deadline. Not repeated from the fields above. Max 12.',
+            items: { type: 'object', additionalProperties: false, required: ['label', 'value'], properties: { label: { type: 'string' }, value: { type: 'string' } } },
           },
-          required: ['type', 'title', 'reference', 'start_date', 'start_time', 'end_date', 'end_time', 'location', 'details'],
         },
       },
     },
-    required: ['bookings'],
   },
 };
 
@@ -69,23 +68,29 @@ export default async function handler(req, res) {
   const textPart = texts.join('\n\n');
   content.push({
     type: 'text',
-    text: `These are travel booking confirmations for a trip "${trip.title || ''}" running ${trip.start_date || '?'} to ${trip.end_date || '?'}. `
-      + 'Find every separate booking in every Document and say which Document each came from. Each flight leg is its own booking (connecting flights share the reference). '
-      + 'Use the trip dates to work out the year when a date has none. Use only what is written; never guess a reference, time or price. '
-      + 'If nothing is a booking, return an empty list.'
-      + (textPart ? `\n\n---\n${textPart}` : ''),
+    text: `These are travel booking confirmations for a trip "${trip.title || ''}" running ${trip.start_date || '?'} to ${trip.end_date || '?'}.
+Find every booking in every Document and say which Document each came from. Rules:
+- One entry per flight leg (a connection = two legs, same reference), each with its own departure and arrival date/time.
+- A return ferry, train or bus = one entry per direction.
+- A stay, car hire, tour, hire or restaurant = one entry.
+- Ignore booking/order/payment/receipt dates, declined payments, adverts, upsells and terms.
+- Use the trip dates to work out a year that isn't written. Use only what is written; never guess a time, reference or price.
+- If a Document has no booking, return nothing for it.`
+      + (textPart ? `\n\n${textPart}` : ''),
   });
 
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 4000, tools: [TOOL], tool_choice: { type: 'tool', name: 'record_bookings' }, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { format: { type: 'json_schema', schema: SCHEMA } }, messages: [{ role: 'user', content }] }),
     });
     const j = await r.json();
     if (!r.ok) return res.status(502).json({ error: (j.error && j.error.message) || 'Claude could not read this' });
-    const use = (j.content || []).find((c) => c.type === 'tool_use');
-    return res.status(200).json({ bookings: (use && use.input && use.input.bookings) || [] });
+    if (j.stop_reason !== 'end_turn') return res.status(502).json({ error: j.stop_reason === 'max_tokens' ? 'Too many bookings in one go. Try fewer files at once.' : 'Claude did not finish reading this' });
+    const txt = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+    let out; try { out = JSON.parse(txt); } catch { return res.status(502).json({ error: 'Claude returned something unreadable' }); }
+    return res.status(200).json({ bookings: out.bookings || [] });
   } catch (e) {
     return res.status(502).json({ error: e.message || 'Claude could not read this' });
   }

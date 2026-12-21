@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useDrag } from '../lib/useDrag.js';
 import ImportDialog from './ImportDialog.jsx';
-import BookingCard from './BookingCard.jsx';
+import BookingList from './BookingList.jsx';
 import { demoMode } from '../lib/api.js';
 
 export default function InfoTab({ data, actions, can, setSel }) {
@@ -27,7 +27,7 @@ export default function InfoTab({ data, actions, can, setSel }) {
         {!data.bookingsReady && <div className="note">Bookings need a quick database update: run <b>supabase/migration-bookings.sql</b> in the Supabase SQL editor, then reload.</div>}
         {done && <div className="note">{done}</div>}
         {data.bookingsReady && !bookings.length && <div className="empty">Flights, stays, car hire, tickets and tables. Import confirmation emails, PDFs or screenshots and they're sorted here, put on the calendar and the map.</div>}
-        {bookings.map((b) => <BookingCard key={b.id} b={b} data={data} actions={actions} can={can} setSel={setSel} />)}
+        <BookingList data={data} actions={actions} can={can} setSel={setSel} />
       </div>
       <div className="card">
         <h2 style={{ fontSize: 16, marginBottom: 6 }}>Key info</h2>

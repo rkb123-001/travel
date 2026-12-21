@@ -2,7 +2,7 @@
 // Everything dropped at once goes to Claude in as few requests as possible (usually one).
 // If Claude isn't available, the built-in pattern reader is used for text and PDFs.
 import { api, demoMode } from './api.js';
-import { emlToText, htmlToText, pdfToText, parseBooking } from './bookingParse.js';
+import { emlToText, htmlToText, pdfToText, parseBookings } from './bookingParse.js';
 
 const LIMIT = 3_000_000; // bytes of base64 per request (Vercel accepts ~4.5 MB)
 const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -26,8 +26,8 @@ async function prepare(src) {
     const buf = await file.arrayBuffer();
     let plain = '';
     try { plain = await pdfToText(buf.slice(0)); } catch (e) { /* scanned PDF */ }
-    // text-based PDFs are sent as text (far smaller); scanned ones as the PDF itself
-    if (plain.trim().length > 200 || buf.byteLength > LIMIT) return { name: file.name, text: plain, plain };
+    // Claude reads the PDF itself (it sees tables and layout); very large PDFs are sent as their text instead
+    if (buf.byteLength * 1.37 > LIMIT) return { name: file.name, text: plain, plain };
     return { name: file.name, type: 'application/pdf', data: b64(buf), plain };
   }
   const raw = await file.text();
@@ -41,17 +41,7 @@ async function prepare(src) {
 const blank = { type: 'other', title: '', provider: '', reference: '', start_date: '', start_time: '', end_date: '', end_time: '', location: '', details: [] };
 
 function fromLocal(doc, trip) {
-  const r = parseBooking({ subject: doc.subject || '', text: doc.plain }, trip);
-  const refF = r.fields.find((f) => /reference|confirmation|reservation|pnr|booking/i.test(f.k) && /\d|^[A-Z]{6}$/.test(f.v));
-  const locF = r.fields.find((f) => /^(address|location|meeting point)$/i.test(f.k));
-  const skip = new Set([refF, locF]);
-  return [{
-    ...blank, type: r.type, title: r.title, reference: refF ? refF.v : '',
-    start_date: (r.start && r.start.date) || '', start_time: (r.start && r.start.time) || '',
-    end_date: (r.end && r.end.date) || '', end_time: (r.end && r.end.time) || '',
-    location: locF ? locF.v : '',
-    details: r.fields.filter((f) => !skip.has(f) && !/^(check-?in|check-?out|pick-?up|drop-?off|departs|arrives)$/i.test(f.k)).map((f) => ({ k: f.k, v: f.v })),
-  }];
+  return parseBookings({ subject: doc.subject || '', name: doc.name || '', text: doc.plain }, trip).map((b) => ({ ...blank, ...b }));
 }
 
 // sources: [{ file } | { text, name }]
@@ -61,7 +51,7 @@ export async function readSources(sources, trip) {
   for (const [i, src] of sources.entries()) {
     try { docs.push({ i, src, ...(await prepare(src)) }); } catch (e) { docs.push({ i, src, error: e.message || 'could not be read' }); }
   }
-  const out = docs.map((d) => ({ src: d.src, name: d.name || (d.src.file && d.src.file.name) || 'Pasted text', bookings: [], how: 'claude', error: d.error }));
+  const out = docs.map((d) => ({ src: d.src, name: d.name || (d.src.file && d.src.file.name) || 'Pasted text', plain: d.plain || '', bookings: [], how: 'claude', error: d.error }));
   const ok = docs.filter((d) => !d.error);
 
   let claudeDown = demoMode ? 'demo' : '';
