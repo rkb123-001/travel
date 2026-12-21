@@ -56,7 +56,7 @@ export default function TripView({ id, user, go }) {
         <div className="pane-side">
           {tab === 'plan' && <PlanTab {...{ data, actions, can, setSel }} onPrint={() => setDlg('print')} />}
           {tab === 'places' && <PlacesTab {...{ data, actions, can, setSel }} />}
-          {tab === 'info' && <InfoTab {...{ data, actions, can }} />}
+          {tab === 'info' && <InfoTab {...{ data, actions, can, setSel }} />}
         </div>
       </div>
       {dlg === 'share' && <ShareDialog {...{ data, actions, user, go, online }} onClose={() => setDlg(null)} />}

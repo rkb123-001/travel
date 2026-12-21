@@ -1,4 +1,5 @@
 // Helpers for places and map links.
+import { GOOGLE_KEY, loadGoogle } from './google.js';
 export function parseLL(s) {
   s = String(s || '').trim();
   let m = s.match(/!3d(-?\d+\.?\d*)!4d(-?\d+\.?\d*)/);
@@ -77,3 +78,27 @@ export const stopName = (s, places) => {
   const p = places.find((x) => x.id === s.place_id);
   return p ? p.name : '(removed place)';
 };
+
+// Find one place for a booking's location text. Google Places if a key is set, otherwise OpenStreetMap search.
+export async function geocode(query, bias) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  if (GOOGLE_KEY) {
+    try {
+      const g = await loadGoogle();
+      const { Place } = await g.maps.importLibrary('places');
+      const req = { textQuery: q, fields: ['displayName', 'location', 'formattedAddress', 'types'], maxResultCount: 1 };
+      if (bias) req.locationBias = { lat: bias.lat, lng: bias.lng };
+      const { places } = await Place.searchByText(req);
+      const p = places && places[0];
+      if (p && p.location) return { name: p.displayName || q, addr: p.formattedAddress || '', lat: +p.location.lat().toFixed(6), lng: +p.location.lng().toFixed(6), cat: guessCat({ type: (p.types || []).join(' ') }) };
+    } catch (e) { /* fall through to OpenStreetMap */ }
+  }
+  try {
+    const r = await searchPlaces(q, bias);
+    if (r[0]) return r[0];
+    const short = q.split(',').slice(1).join(',').trim(); // try without the business name
+    if (short) { const r2 = await searchPlaces(short, bias); if (r2[0]) return { ...r2[0], name: q.split(',')[0].trim() }; }
+  } catch (e) { /* not found */ }
+  return null;
+}

@@ -86,13 +86,17 @@ export default function MapTab({ data, actions, can, sel, setSel, pinMode, setPi
   }, []);
 
   const seq = useRef(0);
+  const cache = useRef(new Map());
   const run = async (text) => {
     const my = ++seq.current;
+    const hit = cache.current.get(text.toLowerCase());
+    if (hit) { setResults(hit); setMsg(hit.length ? '' : 'No matches. Try a fuller name or add the town.'); return; }
     setBusy(true); setMsg('');
     try {
       const c = map.current && map.current.getCenter();
       const r = await searchPlaces(text, c ? { lat: c.lat, lng: c.lng } : null);
       if (my !== seq.current) return;
+      cache.current.set(text.toLowerCase(), r);
       setResults(r); if (!r.length) setMsg('No matches. Try a fuller name or add the town.');
     } catch (x) { if (my === seq.current) setMsg(x.message); }
     if (my === seq.current) setBusy(false);

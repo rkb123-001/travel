@@ -21,9 +21,25 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [added, setAdded] = useState(null);
+  const [poi, setPoi] = useState(null); // place clicked on the Google map
 
   const { places, stops, trip } = data;
-  stateRef.current = { pinMode, sel, actions, can };
+  const showPoi = async (placeId) => {
+    setPoi({ loading: true });
+    try {
+      const pl = new gm.current.places.Place({ id: placeId });
+      await pl.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI', 'rating', 'websiteURI'] });
+      const lat = +pl.location.lat().toFixed(6), lng = +pl.location.lng().toFixed(6);
+      setPoi({ name: pl.displayName || 'Place', addr: pl.formattedAddress || '', lat, lng, types: pl.types || [], url: pl.googleMapsURI || '', web: pl.websiteURI || '', rating: pl.rating });
+    } catch (x) { setPoi({ err: x.message || 'Could not load that place' }); }
+  };
+  stateRef.current = { pinMode, sel, actions, can, showPoi };
+  const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0004 && Math.abs(a.lng - b.lng) < 0.0004;
+  const poiExisting = poi && poi.name ? places.find((p) => p.lat != null && (near(p, poi) || (p.name === poi.name && Math.abs(p.lat - poi.lat) < 0.01))) : null;
+  const addPoi = () => {
+    const id = actions.addPlace({ name: poi.name, addr: poi.addr, lat: poi.lat, lng: poi.lng, cat: guessCat({ type: poi.types.join(' ') }) });
+    setPoi(null); setAdded(id); setSel(id);
+  };
 
   useEffect(() => {
     let dead = false;
@@ -39,10 +55,11 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
         const m = new Map(host.current, {
           center: c ? { lat: c.lat, lng: c.lng } : { lat: 20, lng: 0 }, zoom: c ? c.zoom : 2,
           mapId: 'DEMO_MAP_ID', colorScheme: 'DARK', gestureHandling: 'greedy',
-          clickableIcons: false, streetViewControl: false, mapTypeControl: false, fullscreenControl: false,
+          clickableIcons: true, streetViewControl: false, mapTypeControl: false, fullscreenControl: false,
         });
         m.addListener('click', (e) => {
-          const { pinMode: pm, sel: s, actions: a, can: ok } = stateRef.current;
+          const { pinMode: pm, sel: s, actions: a, can: ok, showPoi } = stateRef.current;
+          if (e.placeId && !pm) { e.stop(); showPoi(e.placeId); return; }
           if (!pm || !ok) return;
           const ll = { lat: +e.latLng.lat().toFixed(6), lng: +e.latLng.lng().toFixed(6) };
           if (pm === 'move' && s) a.setPlace(s, ll);
@@ -91,7 +108,7 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
         map: map.current, position: { lat: p.lat, lng: p.lng }, content: el,
         gmpDraggable: can && p.id === sel, gmpClickable: true, zIndex: p.id === sel ? 1000 : 1,
       });
-      mk.addListener('click', () => setSel(p.id));
+      mk.addListener('click', () => { setPoi(null); setSel(p.id); });
       mk.addListener('dragend', () => { const pos = mk.position; actions.setPlace(p.id, { lat: +num(pos.lat).toFixed(6), lng: +num(pos.lng).toFixed(6) }); });
       markers.current.push(mk);
     });
@@ -102,8 +119,11 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
     if (p && p.lat != null && map.current) { map.current.panTo({ lat: p.lat, lng: p.lng }); if (map.current.getZoom() < 14) map.current.setZoom(14); }
   }, [sel]); // eslint-disable-line
 
+  const cache = useRef(new Map()); // same search again = no new request
   const run = async (text) => {
     const my = ++seq.current;
+    const hit = cache.current.get(text.toLowerCase());
+    if (hit) { setResults(hit); setMsg(hit.length ? '' : 'No matches. Try a fuller name or add the town.'); return; }
     setBusy(true); setMsg('');
     try {
       const { AutocompleteSuggestion } = gm.current.places;
@@ -113,6 +133,7 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
       });
       if (my !== seq.current) return;
       const list = suggestions.filter((s) => s.placePrediction).map((s) => ({ pred: s.placePrediction, name: s.placePrediction.mainText.text, addr: s.placePrediction.secondaryText ? s.placePrediction.secondaryText.text : '' }));
+      cache.current.set(text.toLowerCase(), list);
       setResults(list); if (!list.length) setMsg('No matches. Try a fuller name or add the town.');
     } catch (x) { if (my === seq.current) setMsg(x.message || 'Search failed'); }
     if (my === seq.current) setBusy(false);
@@ -120,8 +141,8 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
   const doSearch = (e) => { e.preventDefault(); if (q.trim() && ready) run(q.trim()); };
   useEffect(() => {
     const text = q.trim();
-    if (!ready || text.length < 2) return undefined;
-    const t = setTimeout(() => run(text), 300);
+    if (!ready || text.length < 3) return undefined;
+    const t = setTimeout(() => run(text), 450);
     return () => clearTimeout(t);
   }, [q, ready]); // eslint-disable-line
 
@@ -161,7 +182,29 @@ export default function GoogleMapTab({ data, actions, can, sel, setSel, pinMode,
         </div>
       )}
       {pinMode && <div className="hint">{pinMode === 'move' ? 'Tap the map to move the pin' : 'Tap the map to drop a pin'}<button className="mini" onClick={() => setPinMode(null)}>Cancel</button></div>}
-      {sheetPlace && !pinMode && <PlaceSheet key={sheetPlace.id} place={sheetPlace} data={data} actions={actions} can={can} onClose={() => { setSel(null); setAdded(null); }} isNew={sheetPlace.id === added} setPinMode={setPinMode} />}
+      {poi && !pinMode && (
+        <div className="sheet poi">
+          {poi.loading && <div className="note">Loading place…</div>}
+          {poi.err && <div className="note err">{poi.err}</div>}
+          {poi.name && (<>
+            <div className="row" style={{ border: 0, padding: 0, alignItems: 'flex-start' }}>
+              <div className="sp">
+                <div style={{ fontWeight: 700, fontSize: 16 }}>{poi.name}</div>
+                <div className="small muted">{poi.addr}{poi.rating ? ' · ★ ' + poi.rating : ''}</div>
+              </div>
+              <button className="mini" aria-label="Close" onClick={() => setPoi(null)}>✕</button>
+            </div>
+            <div className="row" style={{ border: 0, paddingBottom: 0 }}>
+              {poiExisting
+                ? <button className="btn pri" onClick={() => { setPoi(null); setSel(poiExisting.id); }}>✓ Already in this trip — open</button>
+                : can && <button className="btn pri" onClick={addPoi}>+ Add to trip</button>}
+              {poi.url && <a className="btn" href={poi.url} target="_blank" rel="noreferrer">Google Maps</a>}
+              {poi.web && <a className="btn" href={poi.web} target="_blank" rel="noreferrer">Website</a>}
+            </div>
+          </>)}
+        </div>
+      )}
+      {sheetPlace && !pinMode && !poi && <PlaceSheet key={sheetPlace.id} place={sheetPlace} data={data} actions={actions} can={can} onClose={() => { setSel(null); setAdded(null); }} isNew={sheetPlace.id === added} setPinMode={setPinMode} />}
     </div>
   );
 }

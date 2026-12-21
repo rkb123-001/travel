@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { CATS, SOC, BANNER_COLOURS } from '../lib/constants.js';
 import { dayCount, dayDate, fmtDay, startOffset, parseDate, toISO } from '../lib/dates.js';
 import { stopName } from '../lib/geo.js';
+import { btype } from '../lib/bookings.js';
+import BookingCard from './BookingCard.jsx';
+import LazyInput from './LazyInput.jsx';
+// symbol for a calendar item: its place's category, else its booking's type
+const catFor = (s, p, bookings) => { if (p) return CATS[p.cat] || CATS.idea; const b = s.booking_id && (bookings || []).find((x) => x.id === s.booking_id); return b ? { c: '', e: btype(b.type).e } : CATS.event; };
 import { useDrag } from '../lib/useDrag.js';
 
 const sorted = (stops, i) => stops.filter((s) => s.day_idx === i).sort((a, b) => (a.time && b.time ? a.time.localeCompare(b.time) : 0) || a.sort - b.sort);
@@ -14,6 +19,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   const [bn, setBn] = useState('');
   const [bc, setBc] = useState(BANNER_COLOURS[0]);
   const [dlg, setDlg] = useState(false);
+  const [bk, setBk] = useState(null); // booking open in a pop-up
   const defs = trip.banner_defs || [];
   const def = (id) => defs.find((b) => b.id === id);
   const day = Math.min(selDay, n - 1);
@@ -71,7 +77,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         <div>
           {st.slice(0, 4).map((s) => {
             const p = places.find((x) => x.id === s.place_id);
-            const cat = CATS[p ? p.cat : 'event'] || CATS.event;
+            const cat = catFor(s, p, data.bookings);
             return <span key={s.id} className="chip" data-drag={'stop:' + s.id} style={{ background: cat.c }} onDoubleClick={p && p.lat != null ? (e) => { e.stopPropagation(); focusPlace(p.id); } : undefined} data-tip={stopName(s, places)}>{cat.e}<span className="ct">{stopName(s, places)}</span></span>;
           })}
           {st.length > 4 && <span className="chip more">+{st.length - 4}</span>}
@@ -97,6 +103,11 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         <button className="btn" onClick={onPrint}>Printable plan</button>
       </div>
 
+      {bk && data.bookings && data.bookings.find((x) => x.id === bk) && (
+        <div className="modal" onClick={() => setBk(null)}><div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Booking">
+          <BookingCard b={data.bookings.find((x) => x.id === bk)} data={data} actions={actions} can={can} setSel={(id) => { setBk(null); setSel(id); }} open onClose={() => setBk(null)} />
+        </div></div>
+      )}
       {dlg && <DatesDialog trip={trip} stops={stops} actions={actions} onClose={() => setDlg(false)} />}
       {mode === 'cal' && (
         <>
@@ -142,13 +153,13 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
       </div>
 
       {mode === 'cal'
-        ? <DayCard i={day} {...{ data, actions, can, setSel, def }} />
-        : Array.from({ length: n }, (_, i) => <DayCard key={i} i={i} {...{ data, actions, can, setSel, def }} />)}
+        ? <DayCard i={day} {...{ data, actions, can, setSel, def, setBk }} />
+        : Array.from({ length: n }, (_, i) => <DayCard key={i} i={i} {...{ data, actions, can, setSel, def, setBk }} />)}
     </div>
   );
 }
 
-function DayCard({ i, data, actions, can, setSel, def }) {
+function DayCard({ i, data, actions, can, setSel, def, setBk }) {
   const { trip, days, stops, places } = data;
   const dd = days[i] || { title: '', note: '', banners: [], soc: [] };
   const st = sorted(stops, i);
@@ -173,14 +184,15 @@ function DayCard({ i, data, actions, can, setSel, def }) {
       {st.length === 0 && <div className="empty">Nothing planned yet.</div>}
       {st.map((s, k) => {
         const p = places.find((x) => x.id === s.place_id);
-        const cat = CATS[p ? p.cat : 'event'] || CATS.event;
+        const cat = catFor(s, p, data.bookings);
         return (
           <div key={s.id} className={'row' + (s.done ? ' done' : '')} data-drop={'stop:' + s.id}>
-            <input type="time" className="tm" disabled={!can} value={s.time || ''} aria-label="Time" onChange={(e) => actions.setStop(s.id, { time: e.target.value })} />
+            <LazyInput type="time" className="tm" disabled={!can} value={s.time || ''} aria-label="Time" onCommit={(x) => actions.setStop(s.id, { time: x })} />
             <span className="sym" aria-hidden="true">{cat.e}</span>
             <input type="text" className="sp nm nmin" disabled={!can} key={s.id + stopName(s, places)} defaultValue={stopName(s, places)} aria-label="Name"
               onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
               onBlur={(e) => { const v = e.target.value.trim(); if (!v || v === stopName(s, places)) { e.target.value = stopName(s, places); return; } if (s.title || !p) actions.setStop(s.id, { title: v }); else actions.setPlace(p.id, { name: v }); }} />
+            {s.booking_id && (data.bookings || []).some((x) => x.id === s.booking_id) && <button className="mini" aria-label="Open booking" data-tip="Booking details" onClick={() => setBk(s.booking_id)}>🎫</button>}
             {p && <button className="mini" aria-label="Open place" title="Open place details" onClick={() => setSel(p.id)}>↗</button>}
             {(s.soc || []).map((x) => <span key={x} className="tag soc" style={{ background: SOC[x].c }} onClick={() => can && actions.setStop(s.id, { soc: s.soc.filter((y) => y !== x) })}>{SOC[x].e}</span>)}
             {can && (

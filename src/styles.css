@@ -223,3 +223,35 @@ label.f{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px;font-we
 .grip{cursor:grab;touch-action:none;color:#6a6a6a;padding:2px 4px;margin-top:0;user-select:none;letter-spacing:-2px;font-weight:700}
 .grip:hover{color:#fff}
 .todo.over{background:#1a1a1a;outline:1px dashed #888}
+
+/* map: place clicked on Google map */
+.sheet.poi{max-height:40%}
+a.btn{text-decoration:none;display:inline-block}
+/* key info groups + importer */
+.igroup+.igroup{margin-top:10px}
+.ghead{display:flex;gap:6px;align-items:center;padding:8px 0 2px;border-top:1px solid var(--line)}
+.ghead .nmin{font-weight:700;font-size:15px}
+.drop{display:block;border:1px dashed #555;border-radius:14px;padding:22px 14px;text-align:center;cursor:pointer;color:#d0d0d0;margin-top:6px}
+.drop.over,.drop:hover{border-color:#fff;background:#151515}
+.card.imp{background:#0c0c0c;border:1px solid var(--line);margin-top:12px}
+
+/* bookings */
+.bk{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;color:var(--ink);cursor:pointer}
+.bk:hover{background:#151515}
+.bk .sp{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bk.open{display:block;cursor:default;background:#0c0c0c;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0}
+.bk.open:hover{background:#0c0c0c}
+.modal .bk.open{border:0;padding:0;margin:0;background:none}
+.bgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:8px 0}
+.bgrid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.bgrid label input{text-transform:none;letter-spacing:0;font-weight:400}
+.bgrid .full{grid-column:1/-1}
+.bgrid .dt{display:flex;gap:4px}
+.bgrid .dt input[type=date]{flex:1.4;min-width:0}.bgrid .dt input[type=time]{flex:1;min-width:0}
+.opts{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#cfcfcf;padding:8px 0;border-top:1px solid var(--line)}
+.opts label{display:flex;gap:8px;align-items:center}
+.files{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}
+.file{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px}
+label.btn{display:inline-block}
+@media(max-width:600px){.bgrid{grid-template-columns:1fr}}
+.bgrid label input{font-size:14px}

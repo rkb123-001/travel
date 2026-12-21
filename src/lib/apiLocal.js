@@ -5,7 +5,8 @@ import { uid } from './dates.js';
 // so the app can be tried (and tested) without a backend. Nothing here is shared with anyone.
 const KEY = 'travel-demo-v1';
 const USER = { id: 'demo-user', email: 'demo@example.com' };
-const empty = () => ({ trips: [], members: [], days: [], places: [], stops: [], todos: [] });
+const empty = () => ({ trips: [], members: [], days: [], places: [], stops: [], todos: [], bookings: [] });
+const files = {}; // demo mode: attached files live only until the page is reloaded
 let db;
 function load() {
   if (db) return db;
@@ -39,7 +40,7 @@ export const localApi = {
   async deleteTrip(id) {
     const d = load();
     d.trips = d.trips.filter((t) => t.id !== id);
-    ['members', 'days', 'places', 'stops', 'todos'].forEach((k) => { d[k] = d[k].filter((r) => r.trip_id !== id); });
+    ['members', 'days', 'places', 'stops', 'todos', 'bookings'].forEach((k) => { d[k] = d[k].filter((r) => r.trip_id !== id); });
     save();
   },
   async loadTrip(id) {
@@ -51,6 +52,7 @@ export const localApi = {
       trip: { ...trip }, role: 'owner', members: mine(d.members),
       days: Object.fromEntries(mine(d.days).map((x) => [x.idx, x])),
       places: mine(d.places), stops: mine(d.stops).sort((a, b) => a.sort - b.sort), todos: mine(d.todos).sort((a, b) => a.sort - b.sort),
+      bookings: mine(d.bookings || []), bookingsReady: true,
     };
   },
 
@@ -66,9 +68,23 @@ export const localApi = {
   async addStop(row) { load().stops.push({ ...row }); save(); },
   async updateStop(id, patch) { patchRow(load().stops, (r) => r.id === id, patch); save(); },
   async deleteStop(id) { const d = load(); d.stops = d.stops.filter((r) => r.id !== id); save(); },
+  async addStops(rows) { load().stops.push(...rows.map((r) => ({ ...r }))); save(); },
+  async saveStops(rows) { const d = load(); rows.forEach((r) => { const ex = d.stops.find((x) => x.id === r.id); if (ex) Object.assign(ex, r); else d.stops.push({ ...r }); }); save(); },
+  async updateStops(ids, patch) { load().stops.forEach((r) => { if (ids.includes(r.id)) Object.assign(r, patch); }); save(); },
+  async deleteStops(ids) { const d = load(); d.stops = d.stops.filter((r) => !ids.includes(r.id)); save(); },
+  async saveTodos(rows) { const d = load(); rows.forEach((r) => { const ex = d.todos.find((x) => x.id === r.id); if (ex) Object.assign(ex, r); else d.todos.push({ ...r }); }); save(); },
+  async upsertDays(rows) { for (const r of rows) await localApi.upsertDay(r); },
   async addTodo(row) { load().todos.push({ ...row }); save(); },
   async updateTodo(id, patch) { patchRow(load().todos, (r) => r.id === id, patch); save(); },
   async deleteTodo(id) { const d = load(); d.todos = d.todos.filter((r) => r.id !== id); save(); },
+
+  async addBooking(row) { const d = load(); (d.bookings = d.bookings || []).push({ ...row }); save(); },
+  async updateBooking(id, patch) { patchRow(load().bookings || [], (r) => r.id === id, patch); save(); },
+  async deleteBooking(id) { const d = load(); d.bookings = (d.bookings || []).filter((r) => r.id !== id); d.stops = d.stops.filter((r) => r.booking_id !== id); save(); },
+  async uploadFile(path, file) { files[path] = URL.createObjectURL(file); },
+  async fileUrl(path) { if (!files[path]) throw new Error('In demo mode attached files are kept only until the page is reloaded.'); return files[path]; },
+  async removeFiles(paths) { paths.forEach((p) => delete files[p]); },
+  async token() { return ''; },
 
   async addMember(trip_id, email, role) { load().members.push({ trip_id, email: email.trim().toLowerCase(), role }); save(); },
   async updateMember(trip_id, email, role) { patchRow(load().members, (m) => m.trip_id === trip_id && m.email === email, { role }); save(); },

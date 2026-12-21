@@ -1,27 +1,60 @@
 import React, { useState } from 'react';
 import { useDrag } from '../lib/useDrag.js';
+import ImportDialog from './ImportDialog.jsx';
+import BookingCard from './BookingCard.jsx';
+import { demoMode } from '../lib/api.js';
 
-export default function InfoTab({ data, actions, can }) {
+export default function InfoTab({ data, actions, can, setSel }) {
   const { trip } = data;
   const todos = [...data.todos].sort((a, b) => (a.sort - b.sort) || String(a.id).localeCompare(String(b.id)));
   useDrag((drag, drop) => { const [dk, a] = (drag || '').split(':'); const [tk, t] = (drop || '').split(':'); if (can && dk === 'todo' && tk === 'todo') actions.reorderTodo(a, t); });
   const info = trip.info || [];
+  const bookings = [...(data.bookings || [])].sort((a, b) => String(a.start_date || '9999').localeCompare(String(b.start_date || '9999')) || String(a.start_time || '').localeCompare(String(b.start_time || '')));
   const [t, setT] = useState('');
+  const [imp, setImp] = useState(false);
+  const [done, setDone] = useState('');
   const setInfo = (next) => actions.setTrip({ info: next });
+  // ungrouped lines first, then one group per imported booking (in the order they were added)
+  const groups = [...new Set(['', ...info.map((r) => r.g || '')])].filter((g) => g || info.some((r) => !r.g));
   return (
     <div>
       <div className="card">
+        <div className="row" style={{ border: 0, paddingTop: 0 }}>
+          <h2 className="sp" style={{ fontSize: 16 }}>Bookings</h2>
+          {can && data.bookingsReady && <button className="btn" onClick={() => actions.addBooking({ title: 'New booking' })}>+ Add</button>}
+          {can && data.bookingsReady && <button className="btn pri" onClick={() => { setDone(''); setImp(true); }}>Import bookings</button>}
+        </div>
+        {!data.bookingsReady && <div className="note">Bookings need a quick database update: run <b>supabase/migration-bookings.sql</b> in the Supabase SQL editor, then reload.</div>}
+        {done && <div className="note">{done}</div>}
+        {data.bookingsReady && !bookings.length && <div className="empty">Flights, stays, car hire, tickets and tables. Import confirmation emails, PDFs or screenshots and they're sorted here, put on the calendar and the map.</div>}
+        {bookings.map((b) => <BookingCard key={b.id} b={b} data={data} actions={actions} can={can} setSel={setSel} />)}
+      </div>
+      <div className="card">
         <h2 style={{ fontSize: 16, marginBottom: 6 }}>Key info</h2>
-        {!info.length && <div className="empty">Bookings, addresses, confirmation numbers, anything you want handy.</div>}
-        {info.map((r, i) => (
-          <div key={i} className="row">
-            <input type="text" style={{ width: '38%' }} disabled={!can} defaultValue={r.k} aria-label="Label" onBlur={(e) => e.target.value !== r.k && setInfo(info.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))} />
-            <input type="text" className="sp" disabled={!can} defaultValue={r.v} aria-label="Detail" onBlur={(e) => e.target.value !== r.v && setInfo(info.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))} />
-            {can && <button className="mini" aria-label="Remove" onClick={() => setInfo(info.filter((_, j) => j !== i))}>✕</button>}
+        {!info.length && <div className="empty">Addresses, phone numbers, wifi passwords, anything else you want handy.</div>}
+        {groups.map((g) => (
+          <div key={g || '_'} className="igroup">
+            {g && (
+              <div className="ghead">
+                <input type="text" className="sp nmin" disabled={!can} key={g} defaultValue={g} aria-label="Booking name"
+                  onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== g) setInfo(info.map((x) => (x.g === g ? { ...x, g: v } : x))); else e.target.value = g; }} />
+                {can && <button className="mini" aria-label="Add a line" data-tip="Add a line" onClick={() => setInfo([...info, { k: '', v: '', g }])}>+</button>}
+                {can && <button className="mini" aria-label="Remove booking" data-tip="Remove this booking" onClick={() => window.confirm('Remove "' + g + '" and its details?') && setInfo(info.filter((x) => x.g !== g))}>✕</button>}
+              </div>
+            )}
+            {info.map((r, i) => ((r.g || '') !== g ? null : (
+              <div key={i + ':' + r.k + ':' + r.v} className="row">
+                <input type="text" style={{ width: '32%' }} disabled={!can} defaultValue={r.k} aria-label="Label" onBlur={(e) => e.target.value !== r.k && setInfo(info.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))} />
+                <input type="text" className="sp" disabled={!can} defaultValue={r.v} aria-label="Detail" onBlur={(e) => e.target.value !== r.v && setInfo(info.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))} />
+                {can && <button className="mini" aria-label="Remove" onClick={() => setInfo(info.filter((_, j) => j !== i))}>✕</button>}
+              </div>
+            )))}
           </div>
         ))}
         {can && <div className="row"><button className="btn" onClick={() => setInfo([...info, { k: '', v: '' }])}>+ Add a line</button></div>}
       </div>
+      {imp && <ImportDialog trip={trip} data={data} actions={actions} onClose={(r) => { setImp(false); if (r) setDone(`Saved ${r.n} booking${r.n > 1 ? 's' : ''}${r.cal ? `, ${r.cal} on the calendar` : ''}${r.onMap ? `, ${r.onMap} added to the map` : ''}.${r.notFound ? ` ${r.notFound} couldn't be found on the map; open it below and use “Find it” or pick a saved place.` : ''}${demoMode ? ' (Demo mode: attached files last only until you reload.)' : ''}`); }} />}
       <div className="card">
         <h2 style={{ fontSize: 16, marginBottom: 6 }}>To do</h2>
         {!todos.length && <div className="empty">Nothing on the list.</div>}

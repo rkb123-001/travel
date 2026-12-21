@@ -66,13 +66,14 @@ export const supabaseApi = {
   },
 
   async loadTrip(id, user) {
-    const [trip, members, days, places, stops, todos] = await Promise.all([
+    const [trip, members, days, places, stops, todos, bookings] = await Promise.all([
       sb.from('trips').select('*').eq('id', id).maybeSingle(),
       sb.from('trip_members').select('email, role').eq('trip_id', id).order('created_at'),
       sb.from('days').select('*').eq('trip_id', id),
       sb.from('places').select('*').eq('trip_id', id).order('created_at'),
       sb.from('stops').select('*').eq('trip_id', id).order('sort'),
       sb.from('todos').select('*').eq('trip_id', id).order('sort'),
+      sb.from('bookings').select('*').eq('trip_id', id).order('start_date', { ascending: true, nullsFirst: false }),
     ]);
     const t = ok(trip);
     if (!t) return null;
@@ -82,6 +83,8 @@ export const supabaseApi = {
       trip: t, role, members: m,
       days: Object.fromEntries(ok(days).map((d) => [d.idx, d])),
       places: ok(places), stops: ok(stops), todos: ok(todos),
+      // bookings needs supabase/migration-bookings.sql; until it is run the rest of the app still works
+      bookings: bookings.error ? [] : bookings.data, bookingsReady: !bookings.error,
     };
   },
 
@@ -106,6 +109,13 @@ export const supabaseApi = {
   async deleteStop(id) {
     ok(await sb.from('stops').delete().eq('id', id));
   },
+  // bulk versions: one request for many rows
+  async addStops(rows) { if (rows.length) ok(await sb.from('stops').insert(rows).select('id')); },
+  async saveStops(rows) { if (rows.length) ok(await sb.from('stops').upsert(rows).select('id')); },
+  async updateStops(ids, patch) { if (ids.length) ok(await sb.from('stops').update(patch).in('id', ids).select('id')); },
+  async deleteStops(ids) { if (ids.length) ok(await sb.from('stops').delete().in('id', ids)); },
+  async saveTodos(rows) { if (rows.length) ok(await sb.from('todos').upsert(rows).select('id')); },
+  async upsertDays(rows) { if (rows.length) ok(await sb.from('days').upsert(rows, { onConflict: 'trip_id,idx' }).select('idx')); },
   async addTodo(row) {
     ok(await sb.from('todos').insert(row).select('id'));
   },
@@ -114,6 +124,32 @@ export const supabaseApi = {
   },
   async deleteTodo(id) {
     ok(await sb.from('todos').delete().eq('id', id));
+  },
+
+  async addBooking(row) {
+    ok(await sb.from('bookings').insert(row).select('id'));
+  },
+  async updateBooking(id, patch) {
+    ok(await sb.from('bookings').update(patch).eq('id', id).select('id'));
+  },
+  async deleteBooking(id) {
+    ok(await sb.from('bookings').delete().eq('id', id));
+  },
+  async uploadFile(path, file) {
+    const { error } = await sb.storage.from('trip-files').upload(path, file, { upsert: true, contentType: file.type || undefined });
+    if (error) throw new Error(error.message);
+  },
+  async fileUrl(path) {
+    const { data, error } = await sb.storage.from('trip-files').createSignedUrl(path, 600);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  },
+  async removeFiles(paths) {
+    if (paths.length) await sb.storage.from('trip-files').remove(paths);
+  },
+  async token() {
+    const { data } = await sb.auth.getSession();
+    return data.session ? data.session.access_token : '';
   },
 
   async addMember(trip_id, email, role) {
@@ -151,7 +187,7 @@ export const supabaseApi = {
   },
   subscribe(tripId, cb) {
     const ch = sb.channel('trip-' + tripId);
-    ['days', 'places', 'stops', 'todos', 'trip_members'].forEach((table) => {
+    ['days', 'places', 'stops', 'todos', 'trip_members', 'bookings'].forEach((table) => {
       ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `trip_id=eq.${tripId}` }, cb);
     });
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` }, cb);
