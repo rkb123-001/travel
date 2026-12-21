@@ -24,8 +24,12 @@ export default function App() {
 
   useEffect(() => {
     let live = true;
-    api.getUser().then((u) => live && setUser(u || null));
-    const off = api.onAuth((u, ev) => { if (!live) return; setUser(u || null); if (ev === 'PASSWORD_RECOVERY') setRecovery(true); });
+    // keep the same user object unless the person actually changes: the session refreshes itself
+    // whenever you come back to the page, and that must not reload the trip (it closed open windows)
+    const same = (a, b) => (a && b ? a.id === b.id && a.email === b.email : a === b);
+    const put = (u) => setUser((cur) => (same(cur, u || null) ? cur : u || null));
+    api.getUser().then((u) => live && put(u));
+    const off = api.onAuth((u, ev) => { if (!live) return; if (ev === 'SIGNED_OUT' || u) put(u); if (ev === 'PASSWORD_RECOVERY') setRecovery(true); });
     return () => { live = false; off(); };
   }, []);
 

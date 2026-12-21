@@ -29,7 +29,13 @@ export function useTrip(id, user) {
     }
   }, [id, user, setData]);
 
-  useEffect(() => { setData(null); reload(); }, [reload, setData]);
+  // full reset only when a different trip (or person) is opened; otherwise refresh quietly in place
+  const loadedFor = useRef('');
+  useEffect(() => {
+    const k = id + '|' + (user && user.id);
+    if (loadedFor.current !== k) { loadedFor.current = k; setData(null); }
+    reload();
+  }, [id, user && user.id]); // eslint-disable-line
 
   // Saves go out one at a time, in order. Quick repeat edits to the same thing are merged into one request.
   const chain = useRef(Promise.resolve());

@@ -12,6 +12,11 @@ export default function InfoTab({ data, actions, can, setSel }) {
   const bookings = [...(data.bookings || [])].sort((a, b) => String(a.start_date || '9999').localeCompare(String(b.start_date || '9999')) || String(a.start_time || '').localeCompare(String(b.start_time || '')));
   const [t, setT] = useState('');
   const [imp, setImp] = useState(false);
+  const [selMode, setSelMode] = useState(false); // choosing Key info lines to turn into bookings
+  const [picked, setPicked] = useState([]);
+  const [fromLines, setFromLines] = useState(null); // { text, idx: [...] }
+  let draftCount = 0;
+  try { const d = JSON.parse(localStorage.getItem('tp-import-draft-' + trip.id) || 'null'); draftCount = (d && d.items && d.items.length) || 0; } catch (e) { /* none */ }
   const [done, setDone] = useState('');
   const setInfo = (next) => actions.setTrip({ info: next });
   // ungrouped lines first, then one group per imported booking (in the order they were added)
@@ -22,7 +27,7 @@ export default function InfoTab({ data, actions, can, setSel }) {
         <div className="row" style={{ border: 0, paddingTop: 0 }}>
           <h2 className="sp" style={{ fontSize: 16 }}>Bookings</h2>
           {can && data.bookingsReady && <button className="btn" onClick={() => actions.addBooking({ title: 'New booking' })}>+ Add</button>}
-          {can && data.bookingsReady && <button className="btn pri" onClick={() => { setDone(''); setImp(true); }}>Import bookings</button>}
+          {can && data.bookingsReady && <button className="btn pri" onClick={() => { setDone(''); setImp(true); }}>{draftCount ? `Continue import (${draftCount})` : 'Import bookings'}</button>}
         </div>
         {!data.bookingsReady && <div className="note">Bookings need a quick database update: run <b>supabase/migration-bookings.sql</b> in the Supabase SQL editor, then reload.</div>}
         {done && <div className="note">{done}</div>}
@@ -45,6 +50,7 @@ export default function InfoTab({ data, actions, can, setSel }) {
             )}
             {info.map((r, i) => ((r.g || '') !== g ? null : (
               <div key={i + ':' + r.k + ':' + r.v} className="row">
+                {selMode && <input type="checkbox" aria-label={'Use ' + r.k} checked={picked.includes(i)} onChange={(e) => setPicked(e.target.checked ? [...picked, i] : picked.filter((x) => x !== i))} />}
                 <input type="text" style={{ width: '32%' }} disabled={!can} defaultValue={r.k} aria-label="Label" onBlur={(e) => e.target.value !== r.k && setInfo(info.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))} />
                 <input type="text" className="sp" disabled={!can} defaultValue={r.v} aria-label="Detail" onBlur={(e) => e.target.value !== r.v && setInfo(info.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))} />
                 {can && <button className="mini" aria-label="Remove" onClick={() => setInfo(info.filter((_, j) => j !== i))}>✕</button>}
@@ -52,9 +58,25 @@ export default function InfoTab({ data, actions, can, setSel }) {
             )))}
           </div>
         ))}
-        {can && <div className="row"><button className="btn" onClick={() => setInfo([...info, { k: '', v: '' }])}>+ Add a line</button></div>}
+        {can && !selMode && (
+          <div className="row">
+            <button className="btn" onClick={() => setInfo([...info, { k: '', v: '' }])}>+ Add a line</button>
+            {data.bookingsReady && info.length > 0 && <button className="btn" onClick={() => { setSelMode(true); setPicked([]); }}>Turn lines into bookings…</button>}
+          </div>
+        )}
+        {can && selMode && (
+          <div className="row selbar">
+            <span className="small sp">Tick the lines that belong to bookings (e.g. both flights and the airline reference), then read them. They move to Bookings once saved.</span>
+            <button className="btn pri" disabled={!picked.length} onClick={() => { const idx = [...picked].sort((a, b) => a - b); setFromLines({ idx, text: idx.map((i) => `${info[i].k}: ${info[i].v}`).join('\n') }); setDone(''); setImp(true); }}>Read {picked.length || ''} line{picked.length === 1 ? '' : 's'}</button>
+            <button className="btn" onClick={() => { setSelMode(false); setPicked([]); }}>Cancel</button>
+          </div>
+        )}
       </div>
-      {imp && <ImportDialog trip={trip} data={data} actions={actions} onClose={(r) => { setImp(false); if (r) setDone(`Saved ${r.n} booking${r.n > 1 ? 's' : ''}${r.cal ? `, ${r.cal} on the calendar` : ''}${r.onMap ? `, ${r.onMap} added to the map` : ''}.${r.notFound ? ` ${r.notFound} couldn't be found on the map; open it below and use “Find it” or pick a saved place.` : ''}${demoMode ? ' (Demo mode: attached files last only until you reload.)' : ''}`); }} />}
+      {imp && <ImportDialog trip={trip} data={data} actions={actions} initial={fromLines ? { text: fromLines.text, name: 'Key info lines' } : null} onClose={(r) => {
+        setImp(false);
+        if (r && fromLines && r.n) setInfo(info.filter((_, j) => !fromLines.idx.includes(j)));
+        setFromLines(null); setSelMode(false); setPicked([]);
+        if (r) setDone(`Saved ${r.n} booking${r.n > 1 ? 's' : ''}${r.cal ? `, ${r.cal} on the calendar` : ''}${r.onMap ? `, ${r.onMap} added to the map` : ''}.${r.notFound ? ` ${r.notFound} couldn't be found on the map; open it below and use “Find it” or pick a saved place.` : ''}${demoMode ? ' (Demo mode: attached files last only until you reload.)' : ''}`); }} />}
       <div className="card">
         <h2 style={{ fontSize: 16, marginBottom: 6 }}>To do</h2>
         {!todos.length && <div className="empty">Nothing on the list.</div>}

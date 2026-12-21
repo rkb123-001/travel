@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { readSources } from '../lib/aiRead.js';
 import { BTYPES, btype, fmtWhen } from '../lib/bookings.js';
 import { geocode } from '../lib/geo.js';
@@ -20,7 +20,7 @@ let n = 0;
 const key = () => 'k' + (++n);
 
 // Import booking confirmations: drop files or paste text → review → save as bookings.
-export default function ImportDialog({ trip, data, actions, onClose }) {
+export default function ImportDialog({ trip, data, actions, onClose, initial }) {
   const [text, setText] = useState('');
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(0);
@@ -51,6 +51,38 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
     const fresh = Array.from(files).filter((f) => { const k = f.name + '|' + f.size + '|' + f.lastModified; if (seen.has(k)) { say(`${f.name}: already added.`); return false; } seen.add(k); return true; });
     read(fresh.map((f) => ({ file: f })));
   };
+  // Unsaved work is kept on this device (text in localStorage, files in the browser cache) so it survives
+  // leaving the page, the phone clearing the app in the background, or closing the window by accident.
+  const DK = 'tp-import-draft-' + trip.id;
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    (async () => {
+      let d = null; try { d = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) { /* none */ }
+      if (initial && initial.text) read([{ text: initial.text, name: initial.name || 'Key info' }]);
+      if (!d || !d.items || !d.items.length) return;
+      const c = 'caches' in window ? await caches.open('tp-drafts') : null;
+      const items = [];
+      for (const it of d.items) {
+        let file = null;
+        if (it.fileName && c) { const r = await c.match('/__draft/' + it.key); if (r) file = new File([await r.blob()], it.fileName, { type: it.fileType || '' }); }
+        items.push({ ...it, file, keepFile: !!file && it.keepFile });
+      }
+      setItems((xs) => [...items, ...xs]); setRestored(true);
+    })();
+  }, []); // eslint-disable-line
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      try {
+        if (!items.length) { localStorage.removeItem(DK); return; }
+        localStorage.setItem(DK, JSON.stringify({ at: Date.now(), items: items.map(({ file, ...x }) => ({ ...x, fileName: file ? file.name : '', fileType: file ? file.type : '' })) }));
+        if ('caches' in window) { const c = await caches.open('tp-drafts'); for (const it of items) if (it.file && !(await c.match('/__draft/' + it.key))) await c.put('/__draft/' + it.key, new Response(it.file)); }
+      } catch (e) { /* storage full: keep going */ }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [items]); // eslint-disable-line
+  const clearDraft = async () => { try { localStorage.removeItem(DK); if ('caches' in window) await caches.delete('tp-drafts'); } catch (e) { /* ignore */ } };
+  const leave = () => { if (saving) return; if (items.length && !window.confirm('Close the import? Your unsaved bookings are kept on this device, so you can carry on later with “Continue import”.')) return; onClose(null); };
+  const discard = async () => { if (items.length && !window.confirm('Throw away these unsaved bookings?')) return; setItems([]); await clearDraft(); onClose(null); };
   const readPaste = () => { if (text.trim().length < 10) return; read([{ text, name: 'Pasted text' }]); setText(''); };
 
   const upd = (k, patch) => setItems((xs) => xs.map((x) => (x.key === k ? { ...x, ...patch } : x)));
@@ -81,13 +113,15 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
         location: b.location || '', place_id, details: b.details.filter((d) => d.on && String(d.v).trim()).map((d) => ({ k: d.k, v: d.v })),
       }, { calendar: b.cal, files: b.keepFile && b.file ? [b.file] : [] });
     }
+    await clearDraft();
     onClose({ n: items.length, onMap, notFound, cal });
   };
 
   return (
-    <div className="modal wide" onClick={() => !saving && onClose(null)}>
+    <div className="modal wide" onClick={leave}>
       <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Import bookings">
         <h2>Import bookings</h2>
+        {restored && <div className="offline">Carrying on from where you left off: these haven't been saved yet.</div>}
         <p className="note">Drop confirmation emails (.eml), PDFs, screenshots or photos of tickets, or paste the email text. Claude reads them and sorts out the details. Check everything before saving; if something is wrong, use ▾ next to a field to pick the right value from the document.</p>
 
         <label className={'drop' + (over ? ' over' : '')}
@@ -148,7 +182,8 @@ export default function ImportDialog({ trip, data, actions, onClose }) {
         <div className="row" style={{ border: 0 }}>
           <button className="btn pri" disabled={!items.length || !!saving || busy > 0} onClick={save}>{saving || `Save ${items.length > 1 ? items.length + ' bookings' : 'booking'}`}</button>
           <span className="sp" />
-          <button className="btn" disabled={!!saving} onClick={() => onClose(null)}>Cancel</button>
+          {items.length > 0 && <button className="btn" disabled={!!saving} onClick={discard}>Discard</button>}
+          <button className="btn" disabled={!!saving} onClick={leave}>{items.length ? 'Later' : 'Cancel'}</button>
         </div>
       </div>
     </div>
