@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BTYPES, btype, summary } from '../lib/bookings.js';
 import { geocode } from '../lib/geo.js';
 import LazyInput from './LazyInput.jsx';
+import { bookingICS, openICS } from '../lib/ics.js';
 
 // One booking: a compact summary that opens into an editor.
 export default function BookingCard({ b, data, actions, can, setSel, open: open0 = false, onClose, leg = false, hideRef = false }) {
@@ -100,6 +101,7 @@ export default function BookingCard({ b, data, actions, can, setSel, open: open0
       {can && (
         <div className="row">
           <button className="btn" onClick={() => set({ details: [...(b.details || []), { k: '', v: '' }] })}>+ Add a detail</button>
+          {b.start_date && <button className="btn" onClick={() => openICS(bookingICS(b, data.places), b.title || t.n)}>Add to Apple Calendar</button>}
           <label className="btn">Attach file<input type="file" multiple hidden onChange={(e) => { if (e.target.files.length) actions.addBookingFiles(b.id, Array.from(e.target.files)); e.target.value = ''; }} /></label>
           <span className="sp" />
           <button className="btn danger" onClick={() => { if (window.confirm(`Delete “${b.title || t.n}”${linked ? ' and its calendar items' : ''}${(b.files || []).length ? ' and attached files' : ''}?`)) { actions.removeBooking(b.id); if (onClose) onClose(); } }}>Delete booking</button>

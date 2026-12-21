@@ -5,6 +5,7 @@ import { stopName } from '../lib/geo.js';
 import { btype } from '../lib/bookings.js';
 import BookingCard from './BookingCard.jsx';
 import LazyInput from './LazyInput.jsx';
+import { tripICS, openICS } from '../lib/ics.js';
 // symbol for a calendar item: its place's category, else its booking's type
 const catFor = (s, p, bookings) => { if (p) return CATS[p.cat] || CATS.idea; const b = s.booking_id && (bookings || []).find((x) => x.id === s.booking_id); return b ? { c: '', e: btype(b.type).e } : CATS.event; };
 import { useDrag } from '../lib/useDrag.js';
@@ -20,6 +21,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
   const [bc, setBc] = useState(BANNER_COLOURS[0]);
   const [dlg, setDlg] = useState(false);
   const [bk, setBk] = useState(null); // booking open in a pop-up
+  const [cal, setCal] = useState(false); // export to calendar
   const defs = trip.banner_defs || [];
   const def = (id) => defs.find((b) => b.id === id);
   const day = Math.min(selDay, n - 1);
@@ -100,6 +102,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
         <button className={'btn' + (mode === 'list' ? ' on' : '')} onClick={() => setMode('list')}>List</button>
         <span className="sp" style={{ flex: 1 }} />
         {can && <button className="btn" onClick={() => setDlg(true)}>Change dates</button>}
+        <button className="btn" onClick={() => setCal(true)}>Add to calendar</button>
         <button className="btn" onClick={onPrint}>Printable plan</button>
       </div>
 
@@ -108,6 +111,7 @@ export default function PlanTab({ data, actions, can, setSel, onPrint }) {
           <BookingCard b={data.bookings.find((x) => x.id === bk)} data={data} actions={actions} can={can} setSel={(id) => { setBk(null); setSel(id); }} open onClose={() => setBk(null)} />
         </div></div>
       )}
+      {cal && <CalDialog data={data} onClose={() => setCal(false)} />}
       {dlg && <DatesDialog trip={trip} stops={stops} actions={actions} onClose={() => setDlg(false)} />}
       {mode === 'cal' && (
         <>
@@ -266,6 +270,30 @@ function DatesDialog({ trip, stops, actions, onClose }) {
           {err && <p className="err small">{err}</p>}
           <div className="row" style={{ border: 0 }}><button className="btn pri">Save dates</button><span className="sp" /><button type="button" className="btn" onClick={onClose}>Cancel</button></div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function CalDialog({ data, onClose }) {
+  const [o, setO] = useState({ bookings: (data.bookings || []).length > 0, plans: true });
+  const nb = (data.bookings || []).filter((b) => b.start_date).length;
+  const np = data.stops.filter((s) => !s.booking_id).length;
+  return (
+    <div className="modal" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Add to calendar">
+        <h2>Add to Apple Calendar</h2>
+        <p className="note">Makes a calendar file of this trip. On iPhone or iPad, tap <b>Add All</b> when Calendar opens. On a Mac, open the downloaded file and pick which calendar it goes in. It also works with Google Calendar and Outlook (import the file).</p>
+        <div className="opts">
+          <label><input type="checkbox" checked={o.bookings} disabled={!nb} onChange={(e) => setO({ ...o, bookings: e.target.checked })} /> Bookings ({nb}): flights, ferries, stays, hires</label>
+          <label><input type="checkbox" checked={o.plans} disabled={!np} onChange={(e) => setO({ ...o, plans: e.target.checked })} /> Other plans on the calendar ({np}); ones without a time become all-day</label>
+        </div>
+        <p className="small muted">Times stay as written on your bookings (local time where each thing happens). It's a copy: if plans change here, add the file again. Calendar usually replaces the earlier copies rather than doubling them, so check for repeats.</p>
+        <div className="row" style={{ border: 0 }}>
+          <button className="btn pri" disabled={!o.bookings && !o.plans} onClick={() => { openICS(tripICS(data, o), data.trip.title); onClose(); }}>Add to calendar</button>
+          <span className="sp" />
+          <button className="btn" onClick={onClose}>Cancel</button>
+        </div>
       </div>
     </div>
   );
